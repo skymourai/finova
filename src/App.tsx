@@ -70,6 +70,16 @@ type HistoryPoint = {
   value: number;
 };
 
+type TotalPatrimonySnapshot = {
+  id: string;
+  user_id: string;
+  snapshot_date: string;
+  total_value_eur: number;
+  accounts_count: number;
+  positions_count: number;
+  created_at: string;
+};
+
 type PortfolioDailySnapshot = {
   id: string;
   user_id: string;
@@ -247,6 +257,8 @@ export default function App() {
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [portfolioSnapshots, setPortfolioSnapshots] = useState<PortfolioDailySnapshot[]>([]);
+  const [totalPatrimonySnapshots, setTotalPatrimonySnapshots] = useState<TotalPatrimonySnapshot[]>([]);
+  const [totalPatrimonySnapshotsError, setTotalPatrimonySnapshotsError] = useState("");
   const [portfolioSnapshotsError, setPortfolioSnapshotsError] = useState("");
   const [debts, setDebts] = useState<Debt[]>([]);
   const [debtModalOpen, setDebtModalOpen] = useState(false);
@@ -262,9 +274,6 @@ export default function App() {
   const [exchangeRateError, setExchangeRateError] = useState("");
   const [exchangeRatesLoading, setExchangeRatesLoading] = useState(false);
 
-  const [historyFxRates, setHistoryFxRates] = useState<ExchangeRate[]>([]);
-  const [historyFxLoading, setHistoryFxLoading] = useState(false);
-  const [historyFxError, setHistoryFxError] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -407,84 +416,6 @@ export default function App() {
     };
   }, [accounts, assets, positions, quotes]);
 
-  // Chargement des taux historiques nécessaires au graphique.
-  useEffect(() => {
-    if (valuations.length === 0) {
-      setHistoryFxRates([]);
-      setHistoryFxError("");
-      setHistoryFxLoading(false);
-      return;
-    }
-
-    const currencies = [
-      ...new Set(
-        valuations
-          .map((valuation) => valuation.currency || "EUR")
-          .filter((currency) => currency !== "EUR")
-      ),
-    ];
-
-    if (currencies.length === 0) {
-      setHistoryFxRates([]);
-      setHistoryFxError("");
-      setHistoryFxLoading(false);
-      return;
-    }
-
-    const dates = valuations.map((item) =>
-      item.valuation_date.slice(0, 10)
-    );
-    const firstDate = dates.sort()[0];
-
-    let cancelled = false;
-
-    async function loadHistoricalRates() {
-      setHistoryFxLoading(true);
-      setHistoryFxError("");
-
-      try {
-        const params = new URLSearchParams({
-          from: firstDate,
-          to: getLocalDate(),
-          base: "EUR",
-          quotes: currencies.join(","),
-        });
-
-        const response = await fetch(
-          `https://api.frankfurter.dev/v2/rates?${params.toString()}`
-        );
-
-        if (!response.ok) {
-          throw new Error("Impossible de récupérer les taux historiques.");
-        }
-
-        const data = (await response.json()) as ExchangeRate[];
-
-        if (!cancelled) {
-          setHistoryFxRates(data);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setHistoryFxError(
-            err instanceof Error
-              ? err.message
-              : "Erreur lors du chargement des taux historiques."
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setHistoryFxLoading(false);
-        }
-      }
-    }
-
-    loadHistoricalRates();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [valuations]);
-
   const greeting = useMemo(() => {
     const name = user?.user_metadata?.full_name?.split(" ")[0];
     return name ? `Bonjour ${name}` : "Bonjour";
@@ -503,6 +434,7 @@ export default function App() {
       positionsResult,
       quotesResult,
       snapshotsResult,
+      totalPatrimonyResult,
       debtsResult,
     ] = await Promise.all([
       supabase
@@ -529,6 +461,10 @@ export default function App() {
       (supabase as any)
         .from("portfolio_daily_snapshots")
         .select("id,user_id,snapshot_date,total_value_eur,positions_count,created_at")
+        .order("snapshot_date", { ascending: true }),
+      (supabase as any)
+        .from("total_patrimony_daily_snapshots")
+        .select("id,user_id,snapshot_date,total_value_eur,accounts_count,positions_count,created_at")
         .order("snapshot_date", { ascending: true }),
       (supabase as any)
         .from("debts")
@@ -590,6 +526,16 @@ export default function App() {
       setPortfolioSnapshotsError("");
     }
 
+    if (totalPatrimonyResult.error) {
+      setTotalPatrimonySnapshotsError(
+        "Impossible de charger l'historique du patrimoine : " + totalPatrimonyResult.error.message
+      );
+      setTotalPatrimonySnapshots([]);
+    } else {
+      setTotalPatrimonySnapshotsError("");
+      setTotalPatrimonySnapshots((totalPatrimonyResult.data ?? []) as TotalPatrimonySnapshot[]);
+    }
+
     if (debtsResult.error) {
       setError(
         "Impossible de charger les dettes : " + debtsResult.error.message +
@@ -647,68 +593,15 @@ export default function App() {
   // sauf pour les comptes Épargne qui gardent une valorisation manuelle.
 
   // Construction de l'historique réel du patrimoine.
-  const historyData = useMemo((): HistoryPoint[] => {
-    if (valuations.length === 0 || historyFxError) return [];
-
-    const dates = [
-      ...new Set(
-        valuations.map((item) => item.valuation_date.slice(0, 10))
-      ),
-    ].sort();
-
-    return dates.map((date) => {
-      let total = 0;
-
-      for (const account of accounts) {
-        const accountValuations = valuations
-          .filter(
-            (item) =>
-              item.account_id === account.id &&
-              item.valuation_date.slice(0, 10) <= date
-          )
-          .sort((a, b) => {
-            const dateComparison =
-              b.valuation_date.localeCompare(a.valuation_date);
-            if (dateComparison !== 0) return dateComparison;
-            return b.created_at.localeCompare(a.created_at);
-          });
-
-        const valuation = accountValuations[0];
-        if (!valuation) continue;
-
-        const amount = Number(valuation.amount);
-        if (!Number.isFinite(amount)) continue;
-
-        const currency = valuation.currency || account.currency || "EUR";
-
-        if (currency === "EUR") {
-          total += amount;
-          continue;
-        }
-
-        const applicableRate = historyFxRates
-          .filter(
-            (rate) =>
-              rate.quote === currency &&
-              rate.date <= date &&
-              rate.rate > 0
-          )
-          .sort((a, b) => b.date.localeCompare(a.date))[0];
-
-        if (!applicableRate) {
-          return { date, value: Number.NaN };
-        }
-
-        total += amount / applicableRate.rate;
-      }
-
-      return { date, value: total };
-    });
-  }, [accounts, valuations, historyFxRates, historyFxError]);
-
-  const historyHasInvalidValues = historyData.some(
-    (point) => !Number.isFinite(point.value)
-  );
+  // Historique quotidien indépendant du patrimoine total (hors dettes).
+  const totalPatrimonyHistoryData = useMemo((): HistoryPoint[] => {
+    return totalPatrimonySnapshots
+      .map((snapshot) => ({
+        date: snapshot.snapshot_date.slice(0, 10),
+        value: Number(snapshot.total_value_eur),
+      }))
+      .filter((point) => Boolean(point.date) && Number.isFinite(point.value) && point.value >= 0);
+  }, [totalPatrimonySnapshots]);
 
   // Valorisation des positions à partir du dernier cours disponible.
   const investmentRows = useMemo(() => {
@@ -1838,54 +1731,38 @@ export default function App() {
                     <div>
                       <h2>Évolution du patrimoine</h2>
                       <p className="muted">
-                        Historique de valorisation enregistré
+                        Historique quotidien de tous tes comptes, hors dettes
                       </p>
                     </div>
                     <span className="period-button">Depuis le début</span>
                   </div>
 
                   <div className="chart-placeholder">
-                    {accountsLoading || historyFxLoading ? (
+                    {accountsLoading ? (
                       <div className="empty-chart">
                         <RefreshCw size={27} />
                         <strong>Chargement de ton historique…</strong>
                         <span>Calcul des valorisations et des taux de change.</span>
                       </div>
-                    ) : valuations.length === 0 ? (
-                      <div className="empty-chart">
-                        <ChartNoAxesCombined size={27} />
-                        <strong>Ton historique apparaîtra ici</strong>
-                        <span>
-                          Ajoute tes premières valorisations pour commencer.
-                        </span>
-                      </div>
-                    ) : historyFxError ? (
+                    ) : totalPatrimonySnapshotsError ? (
                       <div className="empty-chart">
                         <CircleHelp size={27} />
                         <strong>Historique momentanément indisponible</strong>
-                        <span>{historyFxError}</span>
+                        <span>{totalPatrimonySnapshotsError}</span>
                       </div>
-                    ) : historyHasInvalidValues ? (
-                      <div className="empty-chart">
-                        <CircleHelp size={27} />
-                        <strong>Conversion historique incomplète</strong>
-                        <span>
-                          Un taux de change manque pour certaines dates de valorisation.
-                        </span>
-                      </div>
-                    ) : historyData.length === 0 ? (
+                    ) : totalPatrimonyHistoryData.length === 0 ? (
                       <div className="empty-chart">
                         <ChartNoAxesCombined size={27} />
                         <strong>Pas encore assez de données</strong>
                         <span>
-                          Enregistre une valorisation pour afficher ton historique.
+                          Le graphique commencera avec le premier relevé quotidien enregistré.
                         </span>
                       </div>
                     ) : (
                       <div className="overview-chart" style={{ width: "100%", height: 320 }}>
                         <ResponsiveContainer width="100%" height="100%">
                           <AreaChart
-                            data={historyData}
+                            data={totalPatrimonyHistoryData}
                             margin={{ top: 12, right: 12, left: 0, bottom: 14 }}
                           >
                             <defs>
@@ -1952,12 +1829,9 @@ export default function App() {
                     )}
                   </div>
 
-                  {historyData.length > 0 && !historyHasInvalidValues && (
-                    <p className="muted" style={{ fontSize: 11, marginTop: 8 }}>
-                      Historique calculé à partir des valorisations enregistrées.
-                      Les comptes apparaissent à partir de leur première valorisation.
-                    </p>
-                  )}
+                  <p className="muted" style={{ fontSize: 11, marginTop: 8 }}>
+                    Relevé quotidien de tous les comptes et investissements, en euros. Les dettes sont exclues. Le premier point est créé à l’activation ; aucun historique antérieur n’est reconstitué.
+                  </p>
                 </article>
 
                 <article className="panel allocation-panel">
