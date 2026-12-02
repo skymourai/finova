@@ -72,6 +72,16 @@ type TotalPatrimonySnapshot = {
   created_at: string;
 };
 
+type AccountDailySnapshot = {
+  id: string;
+  user_id: string;
+  account_id: string;
+  snapshot_date: string;
+  value_eur: number;
+  positions_count: number;
+  created_at: string;
+};
+
 type PortfolioDailySnapshot = {
   id: string;
   user_id: string;
@@ -250,6 +260,8 @@ export default function App() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [portfolioSnapshots, setPortfolioSnapshots] = useState<PortfolioDailySnapshot[]>([]);
   const [totalPatrimonySnapshots, setTotalPatrimonySnapshots] = useState<TotalPatrimonySnapshot[]>([]);
+  const [accountDailySnapshots, setAccountDailySnapshots] = useState<AccountDailySnapshot[]>([]);
+  const [accountDailySnapshotsError, setAccountDailySnapshotsError] = useState("");
   const [totalPatrimonySnapshotsError, setTotalPatrimonySnapshotsError] = useState("");
   const [portfolioSnapshotsError, setPortfolioSnapshotsError] = useState("");
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -424,6 +436,7 @@ export default function App() {
       quotesResult,
       snapshotsResult,
       totalPatrimonyResult,
+      accountDailyResult,
       debtsResult,
     ] = await Promise.all([
       supabase
@@ -454,6 +467,10 @@ export default function App() {
       (supabase as any)
         .from("total_patrimony_daily_snapshots")
         .select("id,user_id,snapshot_date,total_value_eur,accounts_count,positions_count,created_at")
+        .order("snapshot_date", { ascending: true }),
+      (supabase as any)
+        .from("account_daily_snapshots")
+        .select("id,user_id,account_id,snapshot_date,value_eur,positions_count,created_at")
         .order("snapshot_date", { ascending: true }),
       (supabase as any)
         .from("debts")
@@ -523,6 +540,16 @@ export default function App() {
     } else {
       setTotalPatrimonySnapshotsError("");
       setTotalPatrimonySnapshots((totalPatrimonyResult.data ?? []) as TotalPatrimonySnapshot[]);
+    }
+
+    if (accountDailyResult.error) {
+      setAccountDailySnapshotsError(
+        "Impossible de charger l'historique des comptes : " + accountDailyResult.error.message
+      );
+      setAccountDailySnapshots([]);
+    } else {
+      setAccountDailySnapshotsError("");
+      setAccountDailySnapshots((accountDailyResult.data ?? []) as AccountDailySnapshot[]);
     }
 
     if (debtsResult.error) {
@@ -1428,10 +1455,20 @@ export default function App() {
       : overviewSelection === "investments" ? investmentTotals.marketValue
         : overviewSelection === "debts" ? totalDebtRemaining
           : selectedOverviewAccount?.valueInEuros ?? null;
+  const accountDailyHistoryData = selectedOverviewAccountId
+    ? accountDailySnapshots
+        .filter((snapshot) => snapshot.account_id === selectedOverviewAccountId)
+        .map((snapshot) => ({
+          date: snapshot.snapshot_date.slice(0, 10),
+          value: Number(snapshot.value_eur),
+        }))
+        .filter((point) => Boolean(point.date) && Number.isFinite(point.value) && point.value >= 0)
+    : [];
   const overviewHistorySource =
     overviewSelection === "patrimony" ? totalPatrimonyHistoryData
       : overviewSelection === "investments" ? investmentHistoryData
-        : [];
+        : selectedOverviewAccountId ? accountDailyHistoryData
+          : [];
   const overviewHistoryData = overviewHistorySource.filter((point) => {
     if (overviewPeriod === "Max") return true;
     const daysByPeriod: Record<string, number> = {
@@ -1647,11 +1684,11 @@ export default function App() {
                       <RefreshCw size={27} />
                       <strong>Chargement de ton historique…</strong>
                     </div>
-                  ) : overviewSelection === "debts" || selectedOverviewAccount ? (
+                  ) : overviewSelection === "debts" ? (
                     <div className="empty-chart">
                       <ChartNoAxesCombined size={27} />
                       <strong>Historique non disponible</strong>
-                      <span>L’historique quotidien n’est enregistré que pour le patrimoine global et les investissements.</span>
+                      <span>Les dettes restent indépendantes du suivi des comptes et du patrimoine valorisé.</span>
                     </div>
                   ) : overviewHistoryData.length === 0 ? (
                     <div className="empty-chart">
@@ -1662,7 +1699,9 @@ export default function App() {
                           ? totalPatrimonySnapshotsError
                           : overviewSelection === "investments" && portfolioSnapshotsError
                             ? portfolioSnapshotsError
-                            : "Le graphique se remplira au fil des relevés quotidiens."}
+                            : selectedOverviewAccountId && accountDailySnapshotsError
+                              ? accountDailySnapshotsError
+                              : "Le graphique se remplira au fil des relevés quotidiens."}
                       </span>
                     </div>
                   ) : (
@@ -1710,7 +1749,9 @@ export default function App() {
                     ? "Tous les comptes et investissements, hors dettes. Un relevé est ajouté chaque jour."
                     : overviewSelection === "investments"
                       ? "Historique quotidien des positions d’investissement."
-                      : "Aucun historique quotidien n’est encore disponible pour cette sélection."}
+                      : selectedOverviewAccount
+                        ? "Un relevé de ce compte est ajouté chaque soir à 20h05. L’historique commence à la mise en place du suivi."
+                        : "Aucun historique quotidien n’est encore disponible pour cette sélection."}
                 </p>
               </section>
             </>
