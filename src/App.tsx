@@ -2,14 +2,13 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
-  Activity, ArrowDownRight, ArrowUpRight, Bell, BriefcaseBusiness,
+  Activity, ArrowDownRight, Bell, BriefcaseBusiness,
   ChartNoAxesCombined, ChevronDown, CircleHelp, Coins, LayoutDashboard,
   LogOut, Plus, ShieldCheck, Wallet, Pencil, Trash2, X,
   RefreshCw, CalendarDays, TrendingUp, Package, Eye, EyeOff,
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
-  PieChart, Pie, Cell,
 } from "recharts";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type {
@@ -56,13 +55,6 @@ type ExchangeRate = {
   base: string;
   quote: string;
   rate: number;
-};
-
-type AllocationItem = {
-  name: string;
-  value: number;
-  percentage: number;
-  color: string;
 };
 
 type HistoryPoint = {
@@ -129,10 +121,10 @@ const allocationColors: Record<AccountType, string> = {
 
 const navItems = [
   { label: "Vue d’ensemble", icon: LayoutDashboard, page: "overview" as const },
-  { label: "Mes comptes", icon: Wallet, page: "accounts" as const },
+  { label: "Comptes", icon: Wallet, page: "accounts" as const },
   { label: "Investissements", icon: ChartNoAxesCombined, page: "investments" as const },
-  { label: "Performance globale", icon: TrendingUp, page: "performance" as const },
-  { label: "Mes dettes", icon: ArrowDownRight, page: "debts" as const },
+  { label: "Performance", icon: TrendingUp, page: "performance" as const },
+  { label: "Dettes", icon: ArrowDownRight, page: "debts" as const },
 ];
 
 const emptyForm = {
@@ -270,7 +262,7 @@ export default function App() {
   const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({
     EUR: 1,
   });
-  const [exchangeRateDate, setExchangeRateDate] = useState("");
+  const [, setExchangeRateDate] = useState("");
   const [exchangeRateError, setExchangeRateError] = useState("");
   const [exchangeRatesLoading, setExchangeRatesLoading] = useState(false);
 
@@ -293,6 +285,8 @@ export default function App() {
 
   const [activePage, setActivePage] = useState<Page>("overview");
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [overviewSelection, setOverviewSelection] = useState("patrimony");
+  const [overviewPeriod, setOverviewPeriod] = useState("1S");
 
   const [valuationModalAccount, setValuationModalAccount] =
     useState<Account | null>(null);
@@ -415,11 +409,6 @@ export default function App() {
       cancelled = true;
     };
   }, [accounts, assets, positions, quotes]);
-
-  const greeting = useMemo(() => {
-    const name = user?.user_metadata?.full_name?.split(" ")[0];
-    return name ? `Bonjour ${name}` : "Bonjour";
-  }, [user]);
 
   async function loadData() {
     if (!supabase || !user?.id) return;
@@ -831,41 +820,6 @@ export default function App() {
   }, [accountValuations, exchangeRateError]);
 
   // Répartition calculée sur les valeurs actuelles des positions et de l'épargne.
-  const allocationData = useMemo((): AllocationItem[] => {
-    if (exchangeRateError || accountValuations.some((item) => !item.isComplete)) return [];
-
-    const totals: Partial<Record<AccountType, number>> = {};
-
-    for (const item of accountValuations) {
-      if (item.valueInEuros === null) continue;
-      const category = item.account.account_type;
-      totals[category] = (totals[category] ?? 0) + item.valueInEuros;
-    }
-
-    const total = Object.values(totals).reduce(
-      (sum, value) => sum + (value ?? 0),
-      0
-    );
-    if (total <= 0) return [];
-
-    return accountTypes
-      .map((type) => {
-        const value = totals[type.value] ?? 0;
-        return {
-          name: type.label,
-          value,
-          percentage: (value / total) * 100,
-          color: allocationColors[type.value],
-        };
-      })
-      .filter((item) => item.value > 0);
-  }, [accountValuations, exchangeRateError]);
-
-  const allocationTotal = useMemo(
-    () => allocationData.reduce((sum, item) => sum + item.value, 0),
-    [allocationData]
-  );
-
   function openAccountDetails(account: Account) {
     setSelectedAccountId(account.id);
     setActivePage("accounts");
@@ -1458,6 +1412,45 @@ export default function App() {
     ? investmentRows.filter((row) => row.position.account_id === selectedAccount.id)
     : [];
 
+  const selectedOverviewAccountId = overviewSelection.startsWith("account:")
+    ? overviewSelection.slice("account:".length)
+    : null;
+  const selectedOverviewAccount = selectedOverviewAccountId
+    ? accountValuations.find((item) => item.account.id === selectedOverviewAccountId) ?? null
+    : null;
+  const overviewTitle =
+    overviewSelection === "patrimony" ? "Patrimoine valorisé"
+      : overviewSelection === "investments" ? "Investissements valorisés"
+        : overviewSelection === "debts" ? "Dettes"
+          : selectedOverviewAccount?.account.name ?? "Compte";
+  const overviewAmount =
+    overviewSelection === "patrimony" ? totalInEuros
+      : overviewSelection === "investments" ? investmentTotals.marketValue
+        : overviewSelection === "debts" ? totalDebtRemaining
+          : selectedOverviewAccount?.valueInEuros ?? null;
+  const overviewHistorySource =
+    overviewSelection === "patrimony" ? totalPatrimonyHistoryData
+      : overviewSelection === "investments" ? investmentHistoryData
+        : [];
+  const overviewHistoryData = overviewHistorySource.filter((point) => {
+    if (overviewPeriod === "Max") return true;
+    const daysByPeriod: Record<string, number> = {
+      "1J": 1,
+      "1S": 7,
+      "1M": 30,
+      "3M": 90,
+      "1A": 365,
+    };
+    const days = daysByPeriod[overviewPeriod] ?? 7;
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    return new Date(`${point.date}T23:59:59`).getTime() >= cutoff.getTime();
+  });
+  const overviewHistoryTitle =
+    overviewSelection === "investments" ? "Évolution des investissements"
+      : overviewSelection === "patrimony" ? "Évolution du patrimoine"
+        : `Évolution · ${overviewTitle.toLowerCase()}`;
+
   const pageTitle =
     activePage === "overview"
       ? "Vue d’ensemble"
@@ -1469,14 +1462,7 @@ export default function App() {
             ? "Performance globale"
             : "Mes dettes";
 
-  const totalDisplay = () => {
-    if (!user) return "— €";
-    if (accountsLoading) return "Chargement…";
-    if (exchangeRatesLoading) return "Conversion…";
-    if (exchangeRateError) return "Indisponible";
-    if (totalInEuros === null) return "Valorisation incomplète";
-    return displayEuro(totalInEuros);
-  };
+
 
   return (
     <div className="app-shell">
@@ -1553,31 +1539,6 @@ export default function App() {
         <div className="page">
           {activePage === "overview" && (
             <>
-              <section className="welcome-row">
-                <div>
-                  <p className="eyebrow">ESPACE PERSONNEL</p>
-                  <h1>{greeting} <span className="wave">✦</span></h1>
-                  <p className="muted">Voici un aperçu de ton patrimoine.</p>
-                </div>
-                <div className="welcome-actions">
-                  <button
-                    className="primary-button"
-                    onClick={openCreateModal}
-                    disabled={!user}
-                  >
-                    <Plus size={17} /> Ajouter un compte
-                  </button>
-                  <button
-                    className="secondary-button"
-                    onClick={refreshQuotes}
-                    disabled={!user || quotesUpdating}
-                    title="Récupérer les derniers cours des actifs configurés en automatique"
-                  >
-                    <RefreshCw size={16} className={quotesUpdating ? "spin" : ""} />
-                    {quotesUpdating ? "Actualisation…" : "Actualiser les cours"}
-                  </button>
-                </div>
-              </section>
 
               {!isSupabaseConfigured && (
                 <div className="setup-alert">
@@ -1588,380 +1549,169 @@ export default function App() {
                   </div>
                 </div>
               )}
-
-              {authLoading && (
-                <div className="notice">Vérification de la connexion…</div>
-              )}
-
+              {authLoading && <div className="notice">Vérification de la connexion…</div>}
               {!user && !authLoading && isSupabaseConfigured && (
                 <div className="setup-alert login-alert">
                   <div>
                     <strong>Connecte ton espace Finova</strong>
-                    <p>
-                      Connecte-toi avec ton compte Google pour accéder à tes données.
-                    </p>
+                    <p>Connecte-toi avec ton compte Google pour accéder à tes données.</p>
                   </div>
-                  <button
-                    className="secondary-button"
-                    onClick={signIn}
-                    disabled={saving}
-                  >
+                  <button className="secondary-button" onClick={signIn} disabled={saving}>
                     Continuer avec Google
                   </button>
                 </div>
               )}
+              {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>Fermer</button></div>}
+              {error && <div className="setup-alert error-alert" role="alert"><div>{error}</div><button onClick={() => setError("")}>Fermer</button></div>}
 
-              {notice && (
-                <div className="notice" role="status">
-                  {notice}
-                  <button onClick={() => setNotice("")}>Fermer</button>
-                </div>
-              )}
-
-              {error && (
-                <div className="setup-alert error-alert" role="alert">
-                  <div>{error}</div>
-                  <button onClick={() => setError("")}>Fermer</button>
-                </div>
-              )}
-
-              <section className="metrics-grid">
-                <article className="metric-card main-metric">
-                  <div className="metric-top">
-                    <span>Patrimoine valorisé</span>
-                    <span className="metric-icon"><Wallet size={17} /></span>
+              <section className="overview-hero">
+                <div className="overview-selector-row">
+                  <label className="overview-select-wrap" aria-label="Choisir la vue du patrimoine">
+                    <select
+                      className="overview-select"
+                      value={overviewSelection}
+                      onChange={(event) => setOverviewSelection(event.target.value)}
+                    >
+                      <option value="patrimony">Patrimoine valorisé</option>
+                      <option value="investments">Investissements valorisés</option>
+                      <option value="debts">Dettes</option>
+                      {accounts.map((account) => (
+                        <option key={account.id} value={`account:${account.id}`}>{account.name}</option>
+                      ))}
+                    </select>
+                    <ChevronDown size={18} />
+                  </label>
+                  <div className="overview-quick-actions">
+                    <button
+                      className="icon-button"
+                      onClick={refreshQuotes}
+                      disabled={!user || quotesUpdating}
+                      title="Actualiser les cours"
+                      aria-label="Actualiser les cours"
+                    >
+                      <RefreshCw size={17} className={quotesUpdating ? "spin" : ""} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      onClick={openCreateModal}
+                      disabled={!user}
+                      title="Ajouter un compte"
+                      aria-label="Ajouter un compte"
+                    >
+                      <Plus size={18} />
+                    </button>
                   </div>
-<div className="metric-value">{amountsHidden ? "••••••" : totalDisplay()}</div>
-                  <div className="metric-foot">
-                    <span className="neutral-pill">
-                      {valuedAccounts} / {totalAccounts} comptes
-                    </span>
-                    <span className="muted">
-                      {unvaluedAccounts > 0
-                        ? `${unvaluedAccounts} compte(s) à compléter ou sans cours`
-                        : "Comptes valorisés"}
-                    </span>
+                </div>
+
+                <div className="overview-amount-block">
+                  <p className="overview-amount-label">{overviewTitle}</p>
+                  <div className="overview-amount">
+                    {amountsHidden ? "••••••" :
+                      accountsLoading || exchangeRatesLoading ? "Chargement…" :
+                        overviewSelection === "patrimony" && exchangeRateError ? "Indisponible" :
+                          overviewAmount === null || overviewAmount === undefined ? "— €" :
+                            displayEuro(overviewAmount)}
                   </div>
-                  {exchangeRateError && (
-                    <p className="muted">{exchangeRateError}</p>
-                  )}
-                  {exchangeRateDate && !exchangeRateError && (
-                    <p className="muted">
-                      Taux de change du {formatDate(exchangeRateDate)}
+                  {overviewSelection === "patrimony" && (
+                    <p className="overview-subline">
+                      {valuedAccounts} / {totalAccounts} comptes valorisés
+                      {unvaluedAccounts > 0 ? ` · ${unvaluedAccounts} à compléter` : ""}
                     </p>
                   )}
-                </article>
-
-                <article className="metric-card">
-                  <div className="metric-top">
-                    <span>Investissements valorisés</span>
-                    <span className="metric-icon"><BriefcaseBusiness size={17} /></span>
-                  </div>
-                  <div className="metric-value">{investmentTotals.pricedCount > 0 ? displayEuro(investmentTotals.marketValue) : "— €"}</div>
-                  <div className="metric-foot muted">
-                    Valeur de marché des positions cotées
-                  </div>
-                </article>
-
-                <article
-                  className="metric-card"
-                  role="button"
-                  tabIndex={0}
-                  style={{ cursor: "pointer" }}
-                  onClick={() => setActivePage("debts")}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") setActivePage("debts");
-                  }}
-                >
-                  <div className="metric-top">
-                    <span>Dettes</span>
-                    <span className="metric-icon"><ArrowDownRight size={17} /></span>
-                  </div>
-                  <div className="metric-value" style={{ fontSize: 19 }}>Voir le suivi</div>
-                  <div className="metric-foot muted">
-                    Suivi indépendant du patrimoine
-                  </div>
-                </article>
-
-                <article
-                  className="metric-card"
-                  role="button"
-                  tabIndex={0}
-                  style={{ cursor: "pointer" }}
-                  onClick={() => {
-                    setActivePage("performance");
-                    setNotice("");
-                    setError("");
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      setActivePage("performance");
-                      setNotice("");
-                      setError("");
-                    }
-                  }}
-                >
-                  <div className="metric-top">
-                    <span>Performance globale</span>
-                    <span className="metric-icon"><ArrowUpRight size={17} /></span>
-                  </div>
-                  <div
-                    className="metric-value"
-                    style={{
-                      color: investmentTotals.gainLoss === 0
-                        ? undefined
-                        : investmentTotals.gainLoss > 0
-                          ? "#42c99a"
-                          : "#ed7b9b",
-                    }}
-                  >
-                    {investmentTotals.pricedCount > 0
-                      ? `${investmentTotals.gainLoss > 0 ? "+" : ""}${displayEuro(investmentTotals.gainLoss)}`
-                      : "—"}
-                  </div>
-                  <div className="metric-foot muted">
-                    Performance des positions cotées
-                  </div>
-                </article>
+                  {overviewSelection === "investments" && (
+                    <p className="overview-subline">
+                      {investmentTotals.pricedCount} positions valorisées
+                      {investmentTotals.missingCount > 0 ? ` · ${investmentTotals.missingCount} sans cours` : ""}
+                    </p>
+                  )}
+                  {overviewSelection === "debts" && (
+                    <p className="overview-subline">{debts.length} dette(s) enregistrée(s) · suivi indépendant</p>
+                  )}
+                  {selectedOverviewAccount && (
+                    <p className="overview-subline">{selectedOverviewAccount.status}</p>
+                  )}
+                  {overviewSelection === "patrimony" && exchangeRateError && (
+                    <p className="overview-error">{exchangeRateError}</p>
+                  )}
+                </div>
               </section>
 
-              <section className="content-grid">
-                <article className="panel chart-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Évolution du patrimoine</h2>
-                      <p className="muted">
-                        Historique quotidien de tous tes comptes, hors dettes
-                      </p>
+              <section className="panel overview-history-panel">
+                <div className="overview-history-heading">
+                  <h2>{overviewHistoryTitle}</h2>
+                  <span>Historique quotidien</span>
+                </div>
+                <div className="overview-history-chart">
+                  {accountsLoading ? (
+                    <div className="empty-chart">
+                      <RefreshCw size={27} />
+                      <strong>Chargement de ton historique…</strong>
                     </div>
-                    <span className="period-button">Depuis le début</span>
-                  </div>
-
-                  <div className="chart-placeholder">
-                    {accountsLoading ? (
-                      <div className="empty-chart">
-                        <RefreshCw size={27} />
-                        <strong>Chargement de ton historique…</strong>
-                        <span>Calcul des valorisations et des taux de change.</span>
-                      </div>
-                    ) : totalPatrimonySnapshotsError ? (
-                      <div className="empty-chart">
-                        <CircleHelp size={27} />
-                        <strong>Historique momentanément indisponible</strong>
-                        <span>{totalPatrimonySnapshotsError}</span>
-                      </div>
-                    ) : totalPatrimonyHistoryData.length === 0 ? (
-                      <div className="empty-chart">
-                        <ChartNoAxesCombined size={27} />
-                        <strong>Pas encore assez de données</strong>
-                        <span>
-                          Le graphique commencera avec le premier relevé quotidien enregistré.
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="overview-chart" style={{ width: "100%", height: 320 }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart
-                            data={totalPatrimonyHistoryData}
-                            margin={{ top: 12, right: 12, left: 0, bottom: 14 }}
-                          >
-                            <defs>
-                              <linearGradient
-                                id="historyFill"
-                                x1="0"
-                                y1="0"
-                                x2="0"
-                                y2="1"
-                              >
-                                <stop offset="0%" stopColor="#A78BFA" stopOpacity={0.25} />
-                                <stop offset="100%" stopColor="#A78BFA" stopOpacity={0} />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid stroke="#202a40" strokeDasharray="3 3" vertical={false} />
-                            <XAxis
-                              dataKey="date"
-                              stroke="#69758e"
-                              tickFormatter={formatShortDate}
-                              tick={{ fontSize: 11 }}
-                              tickMargin={10}
-                              minTickGap={25}
-                            />
-                            <YAxis
-                              stroke="#69758e"
-                              tick={{ fontSize: 11 }}
-                              tickFormatter={(value) =>
-                                amountsHidden ? "••••" : new Intl.NumberFormat("fr-FR", {
-                                  notation: "compact",
-                                  maximumFractionDigits: 1,
-                                }).format(value) + " €"
-                              }
-                              width={65}
-                            />
-                            <Tooltip
-                              labelFormatter={(label) =>
-                                `Valorisation du ${formatDate(String(label))}`
-                              }
-                              formatter={(value) => [displayEuro(Number(value)), "Patrimoine"]}
-                              contentStyle={{
-                                background: "#151e30",
-                                border: "1px solid #29364e",
-                                borderRadius: 10,
-                                color: "#ffffff",
-                              }}
-                              itemStyle={{ color: "#ffffff" }}
-                            />
-                            <Area
-                              type="monotone"
-                              dataKey="value"
-                              stroke="#A78BFA"
-                              strokeWidth={2.5}
-                              fill="url(#historyFill)"
-                              activeDot={{
-                                r: 5,
-                                stroke: "#A78BFA",
-                                strokeWidth: 2,
-                                fill: "#151e30",
-                              }}
-                            />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      </div>
-                    )}
-                  </div>
-
-                  <p className="muted" style={{ fontSize: 11, marginTop: 8 }}>
-                    Relevé quotidien de tous les comptes et investissements, en euros. Les dettes sont exclues. Le premier point est créé à l’activation ; aucun historique antérieur n’est reconstitué.
-                  </p>
-                </article>
-
-                <article className="panel allocation-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Répartition du patrimoine</h2>
-                      <p className="muted">Par grande catégorie</p>
+                  ) : overviewSelection === "debts" || selectedOverviewAccount ? (
+                    <div className="empty-chart">
+                      <ChartNoAxesCombined size={27} />
+                      <strong>Historique non disponible</strong>
+                      <span>L’historique quotidien n’est enregistré que pour le patrimoine global et les investissements.</span>
                     </div>
-                  </div>
-
-                  {accountsLoading || exchangeRatesLoading ? (
-                    <div className="allocation-empty">
-                      <RefreshCw size={24} />
-                      <p>Calcul de la répartition…</p>
-                    </div>
-                  ) : exchangeRateError ? (
-                    <div className="allocation-empty">
-                      <CircleHelp size={24} />
-                      <p>
-                        La répartition est momentanément indisponible à cause des taux de change.
-                      </p>
-                    </div>
-                  ) : allocationData.length === 0 ? (
-                    <div className="allocation-empty">
-                      <div className="donut">
-                        <span>—<small>EUR</small></span>
-                      </div>
-                      <p>
-                        Ajoute des positions ou valorise ton épargne. La répartition s'affichera lorsque tous les cours seront disponibles.
-                      </p>
+                  ) : overviewHistoryData.length === 0 ? (
+                    <div className="empty-chart">
+                      <ChartNoAxesCombined size={27} />
+                      <strong>Pas encore assez de données</strong>
+                      <span>
+                        {overviewSelection === "patrimony" && totalPatrimonySnapshotsError
+                          ? totalPatrimonySnapshotsError
+                          : overviewSelection === "investments" && portfolioSnapshotsError
+                            ? portfolioSnapshotsError
+                            : "Le graphique se remplira au fil des relevés quotidiens."}
+                      </span>
                     </div>
                   ) : (
-                    <div style={{ width: "100%" }}>
-                      <div style={{ position: "relative", width: "100%", height: 225 }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                          <PieChart>
-                            <Pie
-                              data={allocationData}
-                              dataKey="value"
-                              nameKey="name"
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={65}
-                              outerRadius={92}
-                              paddingAngle={3}
-                              stroke="none"
-                            >
-                              {allocationData.map((entry) => (
-                                <Cell key={entry.name} fill={entry.color} />
-                              ))}
-                            </Pie>
-                            <Tooltip
-                              formatter={(value) => displayEuro(Number(value))}
-                              contentStyle={{
-                                background: "#151e30",
-                                border: "1px solid #29364e",
-                                borderRadius: 10,
-                                color: "#ffffff",
-                              }}
-                              itemStyle={{ color: "#ffffff" }}
-                            />
-                          </PieChart>
-                        </ResponsiveContainer>
-
-                        <div
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            pointerEvents: "none",
-                          }}
-                        >
-                          <strong style={{ fontSize: 19, color: "#ffffff" }}>
-                            {displayEuro(allocationTotal)}
-                          </strong>
-                          <span style={{ fontSize: 11, color: "#8995aa" }}>
-                            PATRIMOINE
-                          </span>
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 13,
-                          padding: "4px 8px 12px",
-                        }}
-                      >
-                        {allocationData.map((item) => (
-                          <div
-                            key={item.name}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: 10,
-                            }}
-                          >
-                            <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
-                              <span
-                                style={{
-                                  width: 10,
-                                  height: 10,
-                                  minWidth: 10,
-                                  borderRadius: "50%",
-                                  background: item.color,
-                                }}
-                              />
-                              <span style={{ color: "#c5cede", fontSize: 13 }}>
-                                {item.name}
-                              </span>
-                            </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 12, whiteSpace: "nowrap" }}>
-                              <strong style={{ color: "#ffffff", fontSize: 13 }}>
-                                {displayEuro(item.value)}
-                              </strong>
-                              <span style={{ color: "#8995aa", fontSize: 12, minWidth: 42, textAlign: "right" }}>
-                                {item.percentage.toFixed(1).replace(".", ",")} %
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={overviewHistoryData} margin={{ top: 14, right: 12, left: 0, bottom: 8 }}>
+                        <defs>
+                          <linearGradient id="overviewHistoryFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#A78BFA" stopOpacity={0.24} />
+                            <stop offset="100%" stopColor="#A78BFA" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid stroke="#202a40" strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="date" stroke="#69758e" tickFormatter={formatShortDate} tick={{ fontSize: 11 }} tickMargin={12} minTickGap={25} />
+                        <YAxis
+                          stroke="#69758e"
+                          tick={{ fontSize: 11 }}
+                          tickFormatter={(value) => amountsHidden ? "••••" : new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(value) + " €"}
+                          width={62}
+                        />
+                        <Tooltip
+                          labelFormatter={(label) => `Valorisation du ${formatDate(String(label))}`}
+                          formatter={(value) => [displayEuro(Number(value)), overviewTitle]}
+                          contentStyle={{ background: "#151e30", border: "1px solid #29364e", borderRadius: 10, color: "#ffffff" }}
+                          itemStyle={{ color: "#ffffff" }}
+                        />
+                        <Area type="monotone" dataKey="value" stroke="#A78BFA" strokeWidth={2.8} fill="url(#overviewHistoryFill)" activeDot={{ r: 5, stroke: "#A78BFA", strokeWidth: 2, fill: "#151e30" }} />
+                      </AreaChart>
+                    </ResponsiveContainer>
                   )}
-                </article>
+                </div>
+                <div className="overview-periods" aria-label="Période affichée">
+                  {["1J", "1S", "1M", "3M", "1A", "Max"].map((period) => (
+                    <button
+                      key={period}
+                      type="button"
+                      className={`overview-period-button ${overviewPeriod === period ? "active" : ""}`}
+                      onClick={() => setOverviewPeriod(period)}
+                    >
+                      {period}
+                    </button>
+                  ))}
+                </div>
+                <p className="overview-history-note">
+                  {overviewSelection === "patrimony"
+                    ? "Tous les comptes et investissements, hors dettes. Un relevé est ajouté chaque jour."
+                    : overviewSelection === "investments"
+                      ? "Historique quotidien des positions d’investissement."
+                      : "Aucun historique quotidien n’est encore disponible pour cette sélection."}
+                </p>
               </section>
             </>
           )}
@@ -2725,6 +2475,24 @@ export default function App() {
                                 ? `Dernier cours : ${displayEuro(Number(quote.price), quote.currency || asset?.currency || "EUR")} · ${formatDate(quote.quoted_at)}`
                                 : "Aucun cours disponible"}
                             </span>
+                            <div className="position-actions">
+                              <button
+                                className="icon-button"
+                                aria-label="Modifier cette position"
+                                title="Modifier cette position"
+                                onClick={() => openEditPositionModal(position)}
+                              >
+                                <Pencil size={16} />
+                              </button>
+                              <button
+                                className="icon-button danger-action"
+                                aria-label="Supprimer cette position"
+                                title="Supprimer cette position"
+                                onClick={() => deletePosition(position)}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
                           </div>
 
                           <div className="account-valuation">
@@ -2738,24 +2506,7 @@ export default function App() {
                             </span>
                           </div>
 
-                          <div className="account-actions">
-                            <button
-                              className="icon-button"
-                              aria-label="Modifier la position"
-                              title="Modifier"
-                              onClick={() => openEditPositionModal(position)}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            <button
-                              className="icon-button"
-                              aria-label="Supprimer la position"
-                              title="Supprimer"
-                              onClick={() => deletePosition(position)}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
+
                         </div>
                       );
                     })}
