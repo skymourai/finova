@@ -1337,3 +1337,39 @@ footer span {
   align-items: center;
   gap: 5px;
 }
+
+
+/* Animation du bouton d'actualisation des cours */
+.spin {
+  animation: finova-spin 0.9s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes finova-spin {
+  to { transform: rotate(360deg); }
+}
+
+.quote-refresh-button {
+  transition: width .2s ease, background .2s ease, border-color .2s ease;
+}
+.quote-refresh-button.is-updating {
+  width: auto !important;
+  min-width: 38px;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px !important;
+  border-color: rgba(167, 139, 250, .55) !important;
+  color: #d9ccff;
+  background: rgba(167, 139, 250, .14) !important;
+}
+.quote-refresh-button.is-updating span {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.quote-refresh-button:disabled {
+  cursor: wait;
+  opacity: .9;
+}
