@@ -1620,13 +1620,15 @@ export default function App() {
                   </label>
                   <div className="overview-quick-actions">
                     <button
-                      className="icon-button"
+                      className={`icon-button quote-refresh-button${quotesUpdating ? " is-updating" : ""}`}
                       onClick={refreshQuotes}
                       disabled={!user || quotesUpdating}
-                      title="Actualiser les cours"
-                      aria-label="Actualiser les cours"
+                      title={quotesUpdating ? "Actualisation des cours en cours…" : "Actualiser les cours"}
+                      aria-label={quotesUpdating ? "Actualisation des cours en cours" : "Actualiser les cours"}
+                      aria-busy={quotesUpdating}
                     >
                       <RefreshCw size={17} className={quotesUpdating ? "spin" : ""} />
+                      {quotesUpdating && <span>Actualisation…</span>}
                     </button>
                     <button
                       className="icon-button"
