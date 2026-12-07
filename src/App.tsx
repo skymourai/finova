@@ -1620,7 +1620,7 @@ export default function App() {
                   </label>
                   <div className="overview-quick-actions">
                     <button
-                      className="icon-button"
+                      className={`icon-button${quotesUpdating ? " is-refreshing" : ""}`}
                       onClick={refreshQuotes}
                       disabled={!user || quotesUpdating}
                       title="Actualiser les cours"
