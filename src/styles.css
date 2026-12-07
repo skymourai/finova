@@ -1323,15 +1323,13 @@ footer span {
 }
 
 
-/* Correctif ciblé : animation de l'icône Actualiser sur la vue d'ensemble */
-.overview-quick-actions .icon-button .spin {
+/* Animation du bouton d'actualisation sur la vue d'ensemble */
+.overview-quick-actions .icon-button.is-refreshing svg {
   display: block;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: finova-overview-spin 0.9s linear infinite !important;
+  transform-origin: 50% 50%;
+  animation: finova-overview-refresh 0.9s linear infinite !important;
 }
 
-@keyframes finova-overview-spin {
-  from { transform: rotate(0deg); }
+@keyframes finova-overview-refresh {
   to { transform: rotate(360deg); }
 }
