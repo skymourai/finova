@@ -1321,9 +1321,6 @@ footer span {
   align-items: center;
   gap: 5px;
 }
-
-
-/* Animation du bouton d'actualisation sur la vue d'ensemble */
 .overview-quick-actions .icon-button.is-refreshing svg {
   display: block;
   transform-origin: 50% 50%;
