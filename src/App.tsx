@@ -8,7 +8,7 @@ import {
   RefreshCw, CalendarDays, TrendingUp, Package, Eye, EyeOff,
 } from "lucide-react";
 import {
-  Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type {
@@ -134,7 +134,7 @@ const navItems = [
   { label: "Comptes", icon: Wallet, page: "accounts" as const },
   { label: "Investissements", icon: ChartNoAxesCombined, page: "investments" as const },
   { label: "Performance", icon: TrendingUp, page: "performance" as const },
-  { label: "Dettes / Créances", icon: ArrowDownRight, page: "debts" as const },
+  { label: "Dettes", icon: ArrowDownRight, page: "debts" as const },
 ];
 
 const emptyForm = {
@@ -846,18 +846,6 @@ export default function App() {
     );
   }, [accountValuations, exchangeRateError]);
 
-  // Répartition du patrimoine par compte : les dettes restent volontairement exclues.
-  const patrimonyAllocationData = useMemo(() => accountValuations
-    .filter((item) => item.valueInEuros !== null && item.valueInEuros > 0)
-    .map((item) => ({
-      name: item.account.name,
-      value: item.valueInEuros as number,
-      color: allocationColors[item.account.account_type],
-    })), [accountValuations]);
-  const patrimonyAllocationTotal = patrimonyAllocationData.reduce(
-    (sum, item) => sum + item.value, 0
-  );
-
   // Répartition calculée sur les valeurs actuelles des positions et de l'épargne.
   function openAccountDetails(account: Account) {
     setSelectedAccountId(account.id);
@@ -1460,7 +1448,7 @@ export default function App() {
   const overviewTitle =
     overviewSelection === "patrimony" ? "Patrimoine valorisé"
       : overviewSelection === "investments" ? "Investissements valorisés"
-        : overviewSelection === "debts" ? "Dettes / Créances"
+        : overviewSelection === "debts" ? "Dettes"
           : selectedOverviewAccount?.account.name ?? "Compte";
   const overviewAmount =
     overviewSelection === "patrimony" ? totalInEuros
@@ -1509,7 +1497,7 @@ export default function App() {
           ? "Investissements"
           : activePage === "performance"
             ? "Performance globale"
-            : "Dettes / Créances";
+            : "Mes dettes";
 
 
 
@@ -1623,7 +1611,7 @@ export default function App() {
                     >
                       <option value="patrimony">Patrimoine valorisé</option>
                       <option value="investments">Investissements valorisés</option>
-                      <option value="debts">Dettes / Créances</option>
+                      <option value="debts">Dettes</option>
                       {accounts.map((account) => (
                         <option key={account.id} value={`account:${account.id}`}>{account.name}</option>
                       ))}
@@ -1685,8 +1673,7 @@ export default function App() {
                 </div>
               </section>
 
-              <section className="content-grid overview-content-grid">
-                <article className="panel overview-history-panel">
+              <section className="panel overview-history-panel">
                 <div className="overview-history-heading">
                   <h2>{overviewHistoryTitle}</h2>
                   <span>Historique quotidien</span>
@@ -1766,58 +1753,6 @@ export default function App() {
                         ? "Un relevé de ce compte est ajouté chaque soir à 20h05. L’historique commence à la mise en place du suivi."
                         : "Aucun historique quotidien n’est encore disponible pour cette sélection."}
                 </p>
-                </article>
-
-                <article className="panel allocation-panel overview-allocation-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Répartition du patrimoine</h2>
-                      <p className="muted">Par compte · dettes exclues</p>
-                    </div>
-                  </div>
-                  {accountsLoading || exchangeRatesLoading ? (
-                    <div className="allocation-empty"><RefreshCw size={24} /><p>Calcul de la répartition…</p></div>
-                  ) : patrimonyAllocationData.length === 0 ? (
-                    <div className="allocation-empty">
-                      <ChartNoAxesCombined size={24} />
-                      <p>La répartition apparaîtra lorsque tes comptes auront une valorisation disponible.</p>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="overview-donut-wrap">
-                        <ResponsiveContainer width="100%" height={205}>
-                          <PieChart>
-                            <Pie data={patrimonyAllocationData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={57} outerRadius={88} paddingAngle={2} stroke="none">
-                              {patrimonyAllocationData.map((item, index) => (
-                                <Cell key={`${item.name}-${index}`} fill={item.color} />
-                              ))}
-                            </Pie>
-                            <Tooltip
-                              formatter={(value) => [amountsHidden ? "••••" : displayEuro(Number(value)), "Valeur"]}
-                              contentStyle={{ background: "#151e30", border: "1px solid #29364e", borderRadius: 10, color: "#ffffff" }}
-                              itemStyle={{ color: "#ffffff" }}
-                            />
-                          </PieChart>
-                        </ResponsiveContainer>
-                        <div className="overview-donut-center">
-                          <strong>{amountsHidden ? "••••" : displayEuro(patrimonyAllocationTotal)}</strong>
-                          <span>Total valorisé</span>
-                        </div>
-                      </div>
-                      <div className="overview-allocation-legend">
-                        {patrimonyAllocationData.map((item, index) => (
-                          <div className="overview-allocation-row" key={`${item.name}-${index}`}>
-                            <span className="overview-allocation-name"><i style={{ background: item.color }} />{item.name}</span>
-                            <strong>{amountsHidden ? "••••" : `${((item.value / patrimonyAllocationTotal) * 100).toFixed(1).replace(".", ",")} %`}</strong>
-                          </div>
-                        ))}
-                      </div>
-                      {accountValuations.some((item) => !item.isComplete) && (
-                        <p className="muted overview-allocation-note">Certains comptes ne sont pas encore valorisés et ne figurent pas dans cette répartition.</p>
-                      )}
-                    </>
-                  )}
-                </article>
               </section>
             </>
           )}
@@ -2273,7 +2208,7 @@ export default function App() {
               <section className="welcome-row">
                 <div>
                   <p className="eyebrow">SUIVI FINANCIER</p>
-                  <h1>Dettes / Créances</h1>
+                  <h1>Mes dettes</h1>
                   <p className="muted">Suis tes crédits et le capital qu'il te reste à rembourser.</p>
                 </div>
                 <button className="primary-button" onClick={openCreateDebtModal} disabled={!user}>
@@ -3393,7 +3328,7 @@ export default function App() {
           <div className="account-modal" role="dialog" aria-modal="true" aria-labelledby="debt-modal-title" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <p className="eyebrow">DETTES / CRÉANCES</p>
+                <p className="eyebrow">MES DETTES</p>
                 <h2 id="debt-modal-title">{editingDebt ? "Modifier la dette" : "Ajouter une dette"}</h2>
                 <p className="muted">Renseigne le capital initial et le montant qu'il te reste à rembourser.</p>
               </div>
