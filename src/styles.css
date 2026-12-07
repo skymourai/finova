@@ -1413,3 +1413,22 @@ footer span {
   align-items: center;
   gap: 5px;
 }
+
+
+/* Animation des icônes pendant l'actualisation des cours */
+.spin {
+  transform-origin: center;
+  animation: finova-spin 0.9s linear infinite;
+}
+
+@keyframes finova-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 2.5s;
+  }
+}
