@@ -1321,12 +1321,39 @@ footer span {
   align-items: center;
   gap: 5px;
 }
+
+
+/* Animation violette du bouton Actualiser sur la vue d'ensemble */
+.overview-quick-actions .icon-button.is-refreshing {
+  border-color: #a78bfa;
+  animation: finova-refresh-glow 1.15s ease-in-out infinite;
+}
+
 .overview-quick-actions .icon-button.is-refreshing svg {
   display: block;
   transform-origin: 50% 50%;
-  animation: finova-overview-refresh 0.9s linear infinite !important;
+  animation: finova-refresh-rotate 0.85s linear infinite !important;
+  filter: drop-shadow(0 0 3px rgba(167, 139, 250, 0.95));
+  color: #c4b5fd;
 }
 
-@keyframes finova-overview-refresh {
+@keyframes finova-refresh-rotate {
+  from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@keyframes finova-refresh-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(167, 139, 250, 0.18), 0 0 5px rgba(167, 139, 250, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(167, 139, 250, 0.10), 0 0 13px rgba(167, 139, 250, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview-quick-actions .icon-button.is-refreshing,
+  .overview-quick-actions .icon-button.is-refreshing svg {
+    animation-duration: 2.5s;
+  }
 }
