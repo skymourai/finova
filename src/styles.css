@@ -373,97 +373,6 @@ body {
   margin-bottom: 15px;
 }
 
-.overview-content-grid {
-  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.9fr);
-  align-items: stretch;
-}
-
-.overview-history-panel {
-  min-width: 0;
-}
-
-.overview-allocation-panel {
-  min-width: 0;
-}
-
-.overview-donut-wrap {
-  position: relative;
-  width: 100%;
-  max-width: 260px;
-  margin: 4px auto 0;
-}
-
-.overview-donut-center {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.overview-donut-center strong {
-  max-width: 145px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #f4f0ff;
-  font-size: 15px;
-}
-
-.overview-donut-center span {
-  margin-top: 3px;
-  color: #8594ac;
-  font-size: 10px;
-}
-
-.overview-allocation-legend {
-  display: grid;
-  gap: 9px;
-  margin-top: 2px;
-}
-
-.overview-allocation-row,
-.overview-allocation-name {
-  display: flex;
-  align-items: center;
-}
-
-.overview-allocation-row {
-  justify-content: space-between;
-  gap: 10px;
-  color: #c5cede;
-  font-size: 11px;
-}
-
-.overview-allocation-name {
-  min-width: 0;
-  gap: 7px;
-}
-
-.overview-allocation-name i {
-  flex: 0 0 8px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.overview-allocation-name {
-  overflow-wrap: anywhere;
-}
-
-.overview-allocation-row strong {
-  color: #ffffff;
-  white-space: nowrap;
-}
-
-.overview-allocation-note {
-  margin-top: 12px;
-  font-size: 10px;
-  line-height: 1.45;
-}
-
 .panel {
   padding: 19px;
 }
@@ -805,8 +714,7 @@ footer span {
     font-size: 9px;
   }
 
-  .content-grid,
-  .overview-content-grid {
+  .content-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1415,20 +1323,15 @@ footer span {
 }
 
 
-/* Animation des icônes pendant l'actualisation des cours */
-.spin {
+/* Correctif ciblé : animation de l'icône Actualiser sur la vue d'ensemble */
+.overview-quick-actions .icon-button .spin {
+  display: block;
+  transform-box: fill-box;
   transform-origin: center;
-  animation: finova-spin 0.9s linear infinite;
+  animation: finova-overview-spin 0.9s linear infinite !important;
 }
 
-@keyframes finova-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation-duration: 2.5s;
-  }
+@keyframes finova-overview-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
