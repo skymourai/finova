@@ -1628,6 +1628,7 @@ export default function App() {
                       style={quotesUpdating ? {
                         borderColor: "#a78bfa",
                         animation: "finova-refresh-glow 1.15s ease-in-out infinite",
+                        boxShadow: "0 0 8px rgba(167, 139, 250, 0.45)",
                       } : undefined}
                     >
                       <RefreshCw
@@ -1638,7 +1639,7 @@ export default function App() {
                           transformOrigin: "50% 50%",
                           animation: "finova-refresh-rotate 0.85s linear infinite",
                           color: "#c4b5fd",
-                          filter: "drop-shadow(0 0 3px rgba(167, 139, 250, 0.95))",
+                          filter: "drop-shadow(0 0 4px rgba(167, 139, 250, 0.95))",
                         } : undefined}
                       />
                     </button>
