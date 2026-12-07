@@ -1625,8 +1625,22 @@ export default function App() {
                       disabled={!user || quotesUpdating}
                       title="Actualiser les cours"
                       aria-label="Actualiser les cours"
+                      style={quotesUpdating ? {
+                        borderColor: "#a78bfa",
+                        animation: "finova-refresh-glow 1.15s ease-in-out infinite",
+                      } : undefined}
                     >
-                      <RefreshCw size={17} className={quotesUpdating ? "spin" : ""} />
+                      <RefreshCw
+                        size={17}
+                        className={quotesUpdating ? "spin" : ""}
+                        style={quotesUpdating ? {
+                          display: "block",
+                          transformOrigin: "50% 50%",
+                          animation: "finova-refresh-rotate 0.85s linear infinite",
+                          filter: "drop-shadow(0 0 3px rgba(167, 139, 250, 0.95))",
+                          color: "#c4b5fd",
+                        } : undefined}
+                      />
                     </button>
                     <button
                       className="icon-button"
