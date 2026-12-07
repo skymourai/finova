@@ -1637,8 +1637,8 @@ export default function App() {
                           display: "block",
                           transformOrigin: "50% 50%",
                           animation: "finova-refresh-rotate 0.85s linear infinite",
-                          filter: "drop-shadow(0 0 3px rgba(167, 139, 250, 0.95))",
                           color: "#c4b5fd",
+                          filter: "drop-shadow(0 0 3px rgba(167, 139, 250, 0.95))",
                         } : undefined}
                       />
                     </button>
