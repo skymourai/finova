@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  PieChart, Pie, Cell,
 } from "recharts";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type {
@@ -134,7 +135,7 @@ const navItems = [
   { label: "Comptes", icon: Wallet, page: "accounts" as const },
   { label: "Investissements", icon: ChartNoAxesCombined, page: "investments" as const },
   { label: "Performance", icon: TrendingUp, page: "performance" as const },
-  { label: "Dettes", icon: ArrowDownRight, page: "debts" as const },
+  { label: "Dettes / Créances", icon: ArrowDownRight, page: "debts" as const },
 ];
 
 const emptyForm = {
@@ -846,6 +847,30 @@ export default function App() {
     );
   }, [accountValuations, exchangeRateError]);
 
+  // Répartition du patrimoine par type de compte, sans inclure les dettes.
+  const allocationData = useMemo(() => {
+    if (exchangeRateError || accountValuations.some((item) => !item.isComplete)) return [];
+    const totals: Partial<Record<AccountType, number>> = {};
+    for (const item of accountValuations) {
+      if (item.valueInEuros === null) continue;
+      const category = item.account.account_type;
+      totals[category] = (totals[category] ?? 0) + item.valueInEuros;
+    }
+    const total = Object.values(totals).reduce((sum, value) => sum + (value ?? 0), 0);
+    if (total <= 0) return [];
+    return accountTypes
+      .map((type) => {
+        const value = totals[type.value] ?? 0;
+        return { name: type.label, value, percentage: (value / total) * 100, color: allocationColors[type.value] };
+      })
+      .filter((item) => item.value > 0);
+  }, [accountValuations, exchangeRateError]);
+
+  const allocationTotal = useMemo(
+    () => allocationData.reduce((sum, item) => sum + item.value, 0),
+    [allocationData]
+  );
+
   // Répartition calculée sur les valeurs actuelles des positions et de l'épargne.
   function openAccountDetails(account: Account) {
     setSelectedAccountId(account.id);
@@ -1448,7 +1473,7 @@ export default function App() {
   const overviewTitle =
     overviewSelection === "patrimony" ? "Patrimoine valorisé"
       : overviewSelection === "investments" ? "Investissements valorisés"
-        : overviewSelection === "debts" ? "Dettes"
+        : overviewSelection === "debts" ? "Dettes / Créances"
           : selectedOverviewAccount?.account.name ?? "Compte";
   const overviewAmount =
     overviewSelection === "patrimony" ? totalInEuros
@@ -1497,7 +1522,7 @@ export default function App() {
           ? "Investissements"
           : activePage === "performance"
             ? "Performance globale"
-            : "Mes dettes";
+            : "Dettes / Créances";
 
 
 
@@ -1611,7 +1636,7 @@ export default function App() {
                     >
                       <option value="patrimony">Patrimoine valorisé</option>
                       <option value="investments">Investissements valorisés</option>
-                      <option value="debts">Dettes</option>
+                      <option value="debts">Dettes / Créances</option>
                       {accounts.map((account) => (
                         <option key={account.id} value={`account:${account.id}`}>{account.name}</option>
                       ))}
@@ -1768,6 +1793,60 @@ export default function App() {
                         ? "Un relevé de ce compte est ajouté chaque soir à 20h05. L’historique commence à la mise en place du suivi."
                         : "Aucun historique quotidien n’est encore disponible pour cette sélection."}
                 </p>
+              </section>
+
+              <section className="panel allocation-panel" style={{ marginTop: 22 }}>
+                <div className="panel-heading">
+                  <div>
+                    <h2>Répartition du patrimoine</h2>
+                    <p className="muted">Par type de compte · hors dettes</p>
+                  </div>
+                </div>
+                {accountsLoading || exchangeRatesLoading ? (
+                  <div className="allocation-empty"><RefreshCw size={24} /><p>Calcul de la répartition…</p></div>
+                ) : exchangeRateError ? (
+                  <div className="allocation-empty"><CircleHelp size={24} /><p>La répartition est momentanément indisponible à cause des taux de change.</p></div>
+                ) : allocationData.length === 0 ? (
+                  <div className="allocation-empty">
+                    <div className="donut"><span>—<small>EUR</small></span></div>
+                    <p>Ajoute des positions ou valorise ton épargne. La répartition s'affichera lorsque les cours seront disponibles.</p>
+                  </div>
+                ) : (
+                  <div style={{ width: "100%" }}>
+                    <div style={{ position: "relative", width: "100%", height: 225 }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={allocationData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={65} outerRadius={92} paddingAngle={3} stroke="none">
+                            {allocationData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
+                          </Pie>
+                          <Tooltip
+                            formatter={(value) => [amountsHidden ? "••••••" : displayEuro(Number(value)), "Valeur"]}
+                            contentStyle={{ background: "#151e30", border: "1px solid #29364e", borderRadius: 10, color: "#ffffff" }}
+                            itemStyle={{ color: "#ffffff" }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+                        <strong style={{ fontSize: 19, color: "#ffffff" }}>{amountsHidden ? "••••••" : displayEuro(allocationTotal)}</strong>
+                        <span style={{ fontSize: 11, color: "#8995aa" }}>PATRIMOINE</span>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 13, padding: "4px 8px 12px" }}>
+                      {allocationData.map((item) => (
+                        <div key={item.name} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                            <span style={{ width: 10, height: 10, minWidth: 10, borderRadius: "50%", background: item.color }} />
+                            <span style={{ color: "#c5cede", fontSize: 13 }}>{item.name}</span>
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 12, whiteSpace: "nowrap" }}>
+                            <strong style={{ color: "#ffffff", fontSize: 13 }}>{amountsHidden ? "••••••" : displayEuro(item.value)}</strong>
+                            <span style={{ color: "#8995aa", fontSize: 12, minWidth: 48, textAlign: "right" }}>{item.percentage.toFixed(1).replace(".", ",")} %</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
             </>
           )}
@@ -2223,7 +2302,7 @@ export default function App() {
               <section className="welcome-row">
                 <div>
                   <p className="eyebrow">SUIVI FINANCIER</p>
-                  <h1>Mes dettes</h1>
+                  <h1>Dettes / Créances</h1>
                   <p className="muted">Suis tes crédits et le capital qu'il te reste à rembourser.</p>
                 </div>
                 <button className="primary-button" onClick={openCreateDebtModal} disabled={!user}>
