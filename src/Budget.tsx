@@ -7,7 +7,7 @@ type Entry = { id:string; user_id:string; kind:"expense"|"bill"; title:string; a
 type RecurringExpense = { id:string; user_id:string; series_id:string; title:string; amount:number; category:string|null; note:string|null; start_month:string; end_month:string|null };
 type RecurringBudget = { id:string; user_id:string; amount:number; start_month:string; end_month:string|null };
 type Tab = "overview"|"expenses"|"bills"|"history";
-const categories = ["Alimentation","Logement","Transport","Santé","Loisirs","Shopping","Abonnements","Énergie","Eau","Internet","Assurances","Impôts","Autres"];
+const categories = ["Alimentation","Logement","Transport","Santé","Loisirs","Shopping","Abonnements","Énergie","Eau","Internet","Assurances","Impôts","Épargne","Autres"];
 function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function previousMonth(m:string){const d=new Date(m+"-01T12:00:00");d.setMonth(d.getMonth()-1);return monthOf(d);}
 function monthOf(d:Date){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
