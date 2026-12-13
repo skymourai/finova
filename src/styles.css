@@ -1436,3 +1436,31 @@ footer span {
 .budget-recurring-toggle { display:flex; align-items:center; gap:9px; color:#b9c4d7; font-size:12px; line-height:1.45; cursor:pointer; }
 .budget-recurring-toggle input { width:16px; height:16px; flex:0 0 16px; accent-color:#a78bfa; }
 .budget-card-main .budget-recurring-toggle { margin-top:2px; }
+
+
+/* Gains et répartition mensuelle du Budget */
+.budget-top-actions { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.budget-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.budget-gain-amount { color:#61d6a5!important; }
+.budget-category-panel { margin-top:-4px; }
+.budget-category-chart { display:grid; grid-template-columns:minmax(150px,230px) minmax(0,1fr); align-items:center; gap:28px; }
+.budget-pie { width:min(100%,220px); aspect-ratio:1; border-radius:50%; display:grid; place-items:center; margin:auto; }
+.budget-pie-hole { width:58%; aspect-ratio:1; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#0d1627; box-shadow:0 0 0 1px rgba(255,255,255,.06); }
+.budget-pie-hole strong { font-size:clamp(14px,2vw,20px); color:#f2f4fb; text-align:center; }
+.budget-pie-hole span { color:#8492aa; font-size:10px; }
+.budget-category-legend { display:flex; flex-direction:column; gap:11px; }
+.budget-category-row { display:grid; grid-template-columns:10px minmax(0,1fr) auto auto; align-items:center; gap:9px; color:#b9c5d9; font-size:12px; }
+.budget-category-dot { width:9px; height:9px; border-radius:50%; }
+.budget-category-row strong { color:#edf2ff; font-size:12px; }
+.budget-category-row small { min-width:48px; color:#8492aa; text-align:right; font-size:10px; }
+@media(max-width:900px) { .budget-metrics { grid-template-columns:1fr 1fr; } .budget-card-main { grid-column:1/-1; } }
+@media(max-width:600px) {
+ .budget-top-actions { width:100%; }
+ .budget-top-actions button { flex:1; justify-content:center; white-space:normal; }
+ .budget-page .welcome-row .budget-top-actions .primary-button,
+ .budget-page .welcome-row .budget-top-actions .secondary-button { width:auto; }
+ .budget-category-chart { grid-template-columns:1fr; gap:20px; }
+ .budget-pie { width:min(62vw,210px); }
+ .budget-category-legend { gap:10px; }
+ .budget-category-row { font-size:11px; }
+}
