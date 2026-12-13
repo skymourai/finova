@@ -80,8 +80,12 @@ export default function Budget({userId}:{userId:string|null}) {
   let result:any=null;
   if(budgetRecurring){
    const active=await (supabase as any).from("budget_recurring_settings").select("*").lte("start_month",month).or("end_month.is.null,end_month.gte."+month).order("start_month",{ascending:false}).limit(1).maybeSingle();
-   if(active.data)await (supabase as any).from("budget_recurring_settings").update({end_month:previousMonth(month)}).eq("id",active.data.id);
-   result=await (supabase as any).from("budget_recurring_settings").insert({user_id:userId,amount,start_month:month});
+   if(active.data?.start_month===month){
+    result=await (supabase as any).from("budget_recurring_settings").update({amount}).eq("id",active.data.id);
+   }else{
+    if(active.data){const closed=await (supabase as any).from("budget_recurring_settings").update({end_month:previousMonth(month)}).eq("id",active.data.id);if(closed.error){setError(closed.error.message);setSaving(false);return;}}
+    result=await (supabase as any).from("budget_recurring_settings").insert({user_id:userId,amount,start_month:month});
+   }
   }
   if(!result||!result.error){
    result=found.data?.id
@@ -103,11 +107,17 @@ export default function Budget({userId}:{userId:string|null}) {
   if(editing&&editing.recurrence_id&&applyForward&&kind==="expense"){
    const old=recurringExpenses.find(r=>r.id===editing.recurrence_id);
    if(old){
-    const closed=await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",old.id);
-    if(closed.error){setError(closed.error.message);setSaving(false);return;}
-    const next=await (supabase as any).from("budget_recurring_expenses").insert({user_id:userId,series_id:old.series_id,title:payload.title,amount,category:payload.category,note:payload.note,start_month:month}).select("*").single();
-    if(next.error){setError(next.error.message);setSaving(false);return;}
-    result=await (supabase as any).from("budget_entries").update({...payload,recurrence_id:next.data.id,recurrence_month:month}).eq("id",editing.id);
+    if(old.start_month===month){
+     const changed=await (supabase as any).from("budget_recurring_expenses").update({title:payload.title,amount,category:payload.category,note:payload.note}).eq("id",old.id);
+     if(changed.error){setError(changed.error.message);setSaving(false);return;}
+     result=await (supabase as any).from("budget_entries").update({...payload,recurrence_id:old.id,recurrence_month:month}).eq("id",editing.id);
+    }else{
+     const closed=await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",old.id);
+     if(closed.error){setError(closed.error.message);setSaving(false);return;}
+     const next=await (supabase as any).from("budget_recurring_expenses").insert({user_id:userId,series_id:old.series_id,title:payload.title,amount,category:payload.category,note:payload.note,start_month:month}).select("*").single();
+     if(next.error){setError(next.error.message);setSaving(false);return;}
+     result=await (supabase as any).from("budget_entries").update({...payload,recurrence_id:next.data.id,recurrence_month:month}).eq("id",editing.id);
+    }
    }else result=await (supabase as any).from("budget_entries").update(payload).eq("id",editing.id);
   }else if(editing)result=await (supabase as any).from("budget_entries").update(payload).eq("id",editing.id);
   else if(kind==="expense"&&repeatExpense){
@@ -134,7 +144,10 @@ export default function Budget({userId}:{userId:string|null}) {
    if(r.error)setError(r.error.message);else setNotice("Le budget sera reconduit chaque mois à partir de ce mois.");
   }else{
    const r=await (supabase as any).from("budget_recurring_settings").select("*").lte("start_month",month).or("end_month.is.null,end_month.gte."+month).order("start_month",{ascending:false}).limit(1).maybeSingle();
-   if(r.data){const u=await (supabase as any).from("budget_recurring_settings").update({end_month:previousMonth(month)}).eq("id",r.data.id);if(u.error)setError(u.error.message);else setNotice("La reconduction est arrêtée à partir de ce mois.");}
+   if(r.data){
+    if(r.data.start_month===month){const u=await (supabase as any).from("budget_recurring_settings").delete().eq("id",r.data.id);if(u.error)setError(u.error.message);else setNotice("La reconduction est arrêtée.");}
+    else{const u=await (supabase as any).from("budget_recurring_settings").update({end_month:previousMonth(month)}).eq("id",r.data.id);if(u.error)setError(u.error.message);else setNotice("La reconduction est arrêtée à partir de ce mois.");}
+   }
   }
   setSaving(false);await load();
  }
