@@ -15,6 +15,7 @@ import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import type {
   Account, AccountType, Asset, AssetType, PortfolioPosition,
 } from "./types/database";
+import Budget from "./Budget";
 
 type SessionUser = {
   id: string;
@@ -22,7 +23,7 @@ type SessionUser = {
   user_metadata?: { avatar_url?: string; full_name?: string };
 };
 
-type Page = "overview" | "accounts" | "investments" | "performance" | "debts";
+type Page = "overview" | "accounts" | "investments" | "performance" | "debts" | "budget";
 
 type ManualValuation = {
   id: string;
@@ -136,6 +137,7 @@ const navItems = [
   { label: "Investissements", icon: ChartNoAxesCombined, page: "investments" as const },
   { label: "Performance", icon: TrendingUp, page: "performance" as const },
   { label: "Dettes / Créances", icon: ArrowDownRight, page: "debts" as const },
+  { label: "Budget", icon: Wallet, page: "budget" as const },
 ];
 
 const emptyForm = {
@@ -1522,7 +1524,7 @@ export default function App() {
           ? "Investissements"
           : activePage === "performance"
             ? "Performance globale"
-            : "Dettes / Créances";
+            : activePage === "debts" ? "Dettes / Créances" : "Budget";
 
 
 
@@ -2296,6 +2298,8 @@ export default function App() {
               )}
             </>
           )}
+
+          {activePage === "budget" && <Budget userId={user?.id ?? null} />}
 
           {activePage === "debts" && (
             <>
