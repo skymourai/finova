@@ -143,7 +143,17 @@ export default function Budget({userId}:{userId:string|null}) {
   setSaving(false);
  }
  async function deleteEntry(entry:Entry){
-  if(!supabase||!window.confirm("Supprimer « "+entry.title+" » ?"))return;
+  if(!supabase||!window.confirm(entry.recurrence_id?"Supprimer cette dépense et arrêter sa récurrence à partir de ce mois ?":"Supprimer « "+entry.title+" » ?"))return;
+  if(entry.recurrence_id){
+   const template=recurringExpenses.find(r=>r.id===entry.recurrence_id);
+   if(template){
+    const changed=template.start_month===month
+     ? await (supabase as any).from("budget_recurring_expenses").delete().eq("id",template.id)
+     : await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",template.id);
+    if(changed.error){setError("Arrêt de la récurrence impossible : "+changed.error.message);return;}
+    await (supabase as any).from("budget_entries").delete().eq("recurrence_id",template.id).gt("recurrence_month",month);
+   }
+  }
   const result=await (supabase as any).from("budget_entries").delete().eq("id",entry.id);
   if(result.error)setError("Suppression impossible : "+result.error.message);else{setNotice("Opération supprimée.");await load();}
  }
