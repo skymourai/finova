@@ -24,6 +24,7 @@ export default function Budget({userId}:{userId:string|null}) {
  const [recurringExpenses,setRecurringExpenses]=useState<RecurringExpense[]>([]);
  const [repeatExpense,setRepeatExpense]=useState(false);
  const [applyForward,setApplyForward]=useState(false);
+ const [stopRecurrence,setStopRecurrence]=useState(false);
  const [entries,setEntries]=useState<Entry[]>([]);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
@@ -96,15 +97,24 @@ export default function Budget({userId}:{userId:string|null}) {
   else {setBudget(amount);setNotice(budgetRecurring?"Budget reconduit à partir de ce mois.":"Budget mensuel enregistré.");}
   setSaving(false);
  }
- function createEntry(k:"expense"|"bill"){setKind(k);setEditing(null);setRepeatExpense(false);setApplyForward(false);setForm({...initialForm,entry_date:today(),category:k==="bill"?"Énergie":"Alimentation"});setError("");setModal(true);}
- function editEntry(entry:Entry){setKind(entry.kind);setEditing(entry);setRepeatExpense(Boolean(entry.recurrence_id));setApplyForward(false);setForm({title:entry.title,amount:String(entry.amount),entry_date:entry.entry_date,category:entry.category||"Autres",consumption:entry.consumption==null?"":String(entry.consumption),unit:entry.unit||"kWh",note:entry.note||""});setError("");setModal(true);}
+ function createEntry(k:"expense"|"bill"){setKind(k);setEditing(null);setRepeatExpense(false);setApplyForward(false);setStopRecurrence(false);setForm({...initialForm,entry_date:today(),category:k==="bill"?"Énergie":"Alimentation"});setError("");setModal(true);}
+ function editEntry(entry:Entry){setKind(entry.kind);setEditing(entry);setRepeatExpense(Boolean(entry.recurrence_id));setApplyForward(false);setStopRecurrence(false);setForm({title:entry.title,amount:String(entry.amount),entry_date:entry.entry_date,category:entry.category||"Autres",consumption:entry.consumption==null?"":String(entry.consumption),unit:entry.unit||"kWh",note:entry.note||""});setError("");setModal(true);}
  async function saveEntry(e:FormEvent){
   e.preventDefault();if(!supabase||!userId)return;
   const amount=Number(form.amount);if(!form.title.trim()||!Number.isFinite(amount)||amount<=0){setError("Renseigne un libellé et un montant supérieur à zéro.");return;}
   setSaving(true);setError("");
   const payload={kind,title:form.title.trim(),amount,entry_date:form.entry_date,category:form.category,consumption:form.consumption?Number(form.consumption):null,unit:form.consumption?form.unit:null,note:form.note.trim()||null};
   let result:any;
-  if(editing&&editing.recurrence_id&&applyForward&&kind==="expense"){
+  if(editing&&editing.recurrence_id&&stopRecurrence&&kind==="expense"){
+   const old=recurringExpenses.find(r=>r.id===editing.recurrence_id);
+   if(old){
+    const changed=old.start_month===month
+     ? await (supabase as any).from("budget_recurring_expenses").delete().eq("id",old.id)
+     : await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",old.id);
+    if(changed.error){setError(changed.error.message);setSaving(false);return;}
+   }
+   result=await (supabase as any).from("budget_entries").update({...payload,recurrence_id:null,recurrence_month:null}).eq("id",editing.id);
+  }else if(editing&&editing.recurrence_id&&applyForward&&kind==="expense"){
    const old=recurringExpenses.find(r=>r.id===editing.recurrence_id);
    if(old){
     if(old.start_month===month){
@@ -180,7 +190,7 @@ export default function Budget({userId}:{userId:string|null}) {
     <label className="form-field"><span>Date *</span><input type="date" required value={form.entry_date} onChange={e=>setForm({...form,entry_date:e.target.value})}/></label>
     <label className="form-field"><span>Catégorie</span><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
     {kind==="expense"&&!editing&&<label className="budget-recurring-toggle"><input type="checkbox" checked={repeatExpense} onChange={e=>setRepeatExpense(e.target.checked)}/> Répéter cette dépense chaque mois</label>}
-    {kind==="expense"&&editing?.recurrence_id&&<><label className="budget-recurring-toggle"><input type="checkbox" checked={applyForward} onChange={e=>setApplyForward(e.target.checked)}/> Modifier cette dépense à partir de ce mois et pour les suivants</label><p className="muted">Sans cette option, seul le mois sélectionné sera modifié.</p></>}
+    {kind==="expense"&&editing?.recurrence_id&&<><label className="budget-recurring-toggle"><input type="checkbox" checked={applyForward} onChange={e=>{setApplyForward(e.target.checked);if(e.target.checked)setStopRecurrence(false);}}/> Modifier cette dépense à partir de ce mois et pour les suivants</label><label className="budget-recurring-toggle"><input type="checkbox" checked={stopRecurrence} onChange={e=>{setStopRecurrence(e.target.checked);if(e.target.checked)setApplyForward(false);}}/> Arrêter la récurrence à partir de ce mois</label><p className="muted">Sans option, seul le montant de ce mois sera modifié.</p></>}
     {kind==="bill"&&<><label className="form-field"><span>Consommation (facultatif)</span><input type="number" min="0" step="0.001" value={form.consumption} onChange={e=>setForm({...form,consumption:e.target.value})}/></label><label className="form-field"><span>Unité</span><select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}><option>kWh</option><option>m³</option><option>litres</option><option>mois</option><option>unités</option></select></label></>}
     <label className="form-field"><span>Note (facultatif)</span><textarea rows={3} maxLength={1000} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>
     {error&&<div className="form-error">{error}</div>}
