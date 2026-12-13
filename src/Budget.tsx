@@ -1,0 +1,117 @@
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Receipt, Trash2, Wallet, X } from "lucide-react";
+import { supabase } from "./lib/supabase";
+
+type Entry = { id:string; user_id:string; kind:"expense"|"bill"; title:string; amount:number; entry_date:string; category:string|null; consumption:number|null; unit:string|null; note:string|null; created_at:string; updated_at:string };
+type Tab = "overview"|"expenses"|"bills"|"history";
+const categories = ["Alimentation","Logement","Transport","Santé","Loisirs","Shopping","Abonnements","Énergie","Eau","Internet","Assurances","Impôts","Autres"];
+function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function monthOf(d:Date){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+function money(n:number){return new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR"}).format(n);}
+function dateText(s:string){return new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(s+"T12:00:00"));}
+const initialForm={title:"",amount:"",entry_date:today(),category:"Alimentation",consumption:"",unit:"kWh",note:""};
+
+export default function Budget({userId}:{userId:string|null}) {
+ const [month,setMonth]=useState(monthOf(new Date()));
+ const [tab,setTab]=useState<Tab>("overview");
+ const [budget,setBudget]=useState(0);
+ const [budgetInput,setBudgetInput]=useState("");
+ const [entries,setEntries]=useState<Entry[]>([]);
+ const [loading,setLoading]=useState(true);
+ const [saving,setSaving]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const [modal,setModal]=useState(false);
+ const [kind,setKind]=useState<"expense"|"bill">("expense");
+ const [editing,setEditing]=useState<Entry|null>(null);
+ const [form,setForm]=useState(initialForm);
+ const current=useMemo(()=>entries.filter(e=>e.entry_date.slice(0,7)===month),[entries,month]);
+ const expenses=current.filter(e=>e.kind==="expense");
+ const bills=current.filter(e=>e.kind==="bill");
+ const spent=current.reduce((s,e)=>s+Number(e.amount),0);
+ const remaining=budget-spent;
+ const monthLabel=new Intl.DateTimeFormat("fr-FR",{month:"long",year:"numeric"}).format(new Date(month+"-01T12:00:00"));
+
+ async function load(){
+  if(!supabase||!userId){setEntries([]);setBudget(0);setBudgetInput("");setLoading(false);return;}
+  setLoading(true);setError("");
+  const [er,sr]=await Promise.all([
+   (supabase as any).from("budget_entries").select("*").order("entry_date",{ascending:false}).order("created_at",{ascending:false}),
+   (supabase as any).from("budget_monthly_settings").select("*").eq("month",month).maybeSingle()
+  ]);
+  if(er.error)setError("Chargement des opérations impossible : "+er.error.message);else setEntries((er.data||[]) as Entry[]);
+  if(sr.error)setError("Chargement du budget mensuel impossible : "+sr.error.message);
+  else {const amount=Number(sr.data?.amount||0);setBudget(amount);setBudgetInput(sr.data?String(amount):"");}
+  setLoading(false);
+ }
+ useEffect(()=>{void load();},[userId,month]);
+
+ async function saveBudget(e:FormEvent){
+  e.preventDefault();if(!supabase||!userId)return;
+  const amount=Number(budgetInput);if(!Number.isFinite(amount)||amount<0){setError("Saisis un montant valide.");return;}
+  setSaving(true);setError("");setNotice("");
+  const found=await (supabase as any).from("budget_monthly_settings").select("id").eq("month",month).maybeSingle();
+  const result=found.data?.id
+   ? await (supabase as any).from("budget_monthly_settings").update({amount}).eq("id",found.data.id)
+   : await (supabase as any).from("budget_monthly_settings").insert({user_id:userId,month,amount});
+  if(result.error)setError("Enregistrement du budget impossible : "+result.error.message);
+  else {setBudget(amount);setNotice("Budget mensuel enregistré.");}
+  setSaving(false);
+ }
+ function createEntry(k:"expense"|"bill"){setKind(k);setEditing(null);setForm({...initialForm,entry_date:today(),category:k==="bill"?"Énergie":"Alimentation"});setError("");setModal(true);}
+ function editEntry(entry:Entry){setKind(entry.kind);setEditing(entry);setForm({title:entry.title,amount:String(entry.amount),entry_date:entry.entry_date,category:entry.category||"Autres",consumption:entry.consumption==null?"":String(entry.consumption),unit:entry.unit||"kWh",note:entry.note||""});setError("");setModal(true);}
+ async function saveEntry(e:FormEvent){
+  e.preventDefault();if(!supabase||!userId)return;
+  const amount=Number(form.amount);if(!form.title.trim()||!Number.isFinite(amount)||amount<=0){setError("Renseigne un libellé et un montant supérieur à zéro.");return;}
+  setSaving(true);setError("");
+  const payload={kind,title:form.title.trim(),amount,entry_date:form.entry_date,category:form.category,consumption:form.consumption?Number(form.consumption):null,unit:form.consumption?form.unit:null,note:form.note.trim()||null};
+  const result=editing
+   ? await (supabase as any).from("budget_entries").update(payload).eq("id",editing.id)
+   : await (supabase as any).from("budget_entries").insert({...payload,user_id:userId});
+  if(result.error)setError("Enregistrement impossible : "+result.error.message);
+  else {setModal(false);setNotice(editing?"Opération modifiée.":kind==="bill"?"Facture ajoutée.":"Dépense ajoutée.");await load();}
+  setSaving(false);
+ }
+ async function deleteEntry(entry:Entry){
+  if(!supabase||!window.confirm("Supprimer « "+entry.title+" » ?"))return;
+  const result=await (supabase as any).from("budget_entries").delete().eq("id",entry.id);
+  if(result.error)setError("Suppression impossible : "+result.error.message);else{setNotice("Opération supprimée.");await load();}
+ }
+ function moveMonth(delta:number){const d=new Date(month+"-01T12:00:00");d.setMonth(d.getMonth()+delta);setMonth(monthOf(d));}
+ const visible=tab==="expenses"?expenses:tab==="bills"?bills:current;
+ if(!userId)return <section className="budget-panel"><div className="budget-empty"><Wallet size={28}/><h2>Connecte-toi pour accéder à ton Budget</h2><p>Connecte-toi avec Google depuis la Vue d’ensemble pour retrouver tes données.</p></div></section>;
+
+ return <div className="budget-page">
+  <section className="welcome-row"><div><p className="eyebrow">GESTION DU QUOTIDIEN</p><h1>Mon Budget</h1><p className="muted">Tes dépenses et tes factures dans un seul suivi mensuel.</p></div><button className="primary-button" onClick={()=>createEntry("expense")}><Plus size={17}/> Ajouter une dépense</button></section>
+  {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice("")}>Fermer</button></div>}
+  {error&&<div className="setup-alert error-alert" role="alert"><div>{error}</div><button onClick={()=>setError("")}>Fermer</button></div>}
+  <div className="budget-month"><button className="icon-button" aria-label="Mois précédent" onClick={()=>moveMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button className="icon-button" aria-label="Mois suivant" onClick={()=>moveMonth(1)}><ChevronRight size={18}/></button></div>
+  <section className="budget-metrics">
+   <article className="budget-card budget-card-main"><div className="budget-card-label"><Wallet size={17}/> Budget mensuel</div><strong>{money(budget)}</strong><form className="budget-inline-form" onSubmit={saveBudget}><input aria-label="Montant du budget mensuel" type="number" min="0" step="0.01" placeholder="Définir le budget (€)" value={budgetInput} onChange={e=>setBudgetInput(e.target.value)}/><button className="primary-button" disabled={saving}>{saving?"…":"Enregistrer"}</button></form></article>
+   <article className="budget-card"><div className="budget-card-label"><Receipt size={17}/> Dépenses totales</div><strong>{money(spent)}</strong><span>{expenses.length} dépense(s) · {bills.length} facture(s)</span></article>
+   <article className="budget-card"><div className="budget-card-label"><CreditCard size={17}/> Reste disponible</div><strong className={remaining<0?"budget-negative":"budget-positive"}>{money(remaining)}</strong><span>{budget>0?Math.min(100,spent/budget*100).toFixed(0)+" % utilisé":"Définis ton budget"}</span></article>
+  </section>
+  {budget>0&&<div className="budget-progress"><div style={{width:Math.min(100,spent/budget*100)+"%"}}/></div>}
+  <div className="budget-tabs">{([{id:"overview",label:"Vue d’ensemble"},{id:"expenses",label:"Dépenses"},{id:"bills",label:"Factures"},{id:"history",label:"Historique"}] as {id:Tab;label:string}[]).map(t=><button key={t.id} className={tab===t.id?"active":""} onClick={()=>setTab(t.id)}>{t.label}</button>)}</div>
+  <section className="budget-panel">
+   <div className="budget-panel-heading"><div><h2>{tab==="overview"?"Dernières opérations":tab==="expenses"?"Mes dépenses":tab==="bills"?"Mes factures":"Historique du mois"}</h2><p className="muted">Les factures et dépenses sont imputées au même budget mensuel.</p></div></div>
+   <div className="budget-quick-actions"><button onClick={()=>createEntry("expense")}><Plus size={15}/> Nouvelle dépense</button><button onClick={()=>createEntry("bill")}><Plus size={15}/> Ajouter une facture</button></div>
+   {loading?<div className="budget-empty">Chargement…</div>:visible.length===0?<div className="budget-empty"><CalendarDays size={25}/><strong>Aucune opération pour ce mois</strong><span>Ajoute une dépense ou une facture pour commencer.</span></div>:
+    <div className="budget-entry-list">{(tab==="overview"?visible.slice(0,8):visible).map(entry=><div className="budget-entry" key={entry.id}><div className="budget-entry-icon">{entry.kind==="bill"?<Receipt size={18}/>:<Wallet size={18}/>}</div><div className="budget-entry-info"><strong>{entry.title}</strong><span>{entry.category||"Autres"} · {dateText(entry.entry_date)}{entry.consumption!=null?" · "+entry.consumption+" "+(entry.unit||""):""}</span>{entry.note&&<small>{entry.note}</small>}</div><div className="budget-entry-amount">{money(Number(entry.amount))}<span>{entry.kind==="bill"?"Facture":"Dépense"}</span></div><div className="budget-entry-actions"><button className="icon-button" aria-label="Modifier" onClick={()=>editEntry(entry)}><Pencil size={15}/></button><button className="icon-button" aria-label="Supprimer" onClick={()=>deleteEntry(entry)}><Trash2 size={15}/></button></div></div>)}</div>}
+  </section>
+  <div className="budget-separation"><Wallet size={16}/> Le Budget est indépendant de ton patrimoine : aucune opération ne modifie tes comptes ou tes investissements.</div>
+  {modal&&<div className="modal-overlay" onClick={()=>!saving&&setModal(false)}><div className="account-modal" role="dialog" aria-modal="true" aria-labelledby="budget-entry-title" onClick={e=>e.stopPropagation()}><div className="modal-header"><div><p className="eyebrow">{kind==="bill"?"SUIVI DES FACTURES":"SUIVI DES DÉPENSES"}</p><h2 id="budget-entry-title">{editing?"Modifier l’opération":kind==="bill"?"Ajouter une facture":"Ajouter une dépense"}</h2><p className="muted">Cette opération sera imputée au budget de son mois.</p></div><button className="icon-button" onClick={()=>setModal(false)} disabled={saving}><X size={19}/></button></div>
+   <form onSubmit={saveEntry}>
+    <label className="form-field"><span>Libellé *</span><input autoFocus required maxLength={120} placeholder={kind==="bill"?"Ex. Facture électricité":"Ex. Courses alimentaires"} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
+    <label className="form-field"><span>Montant (€) *</span><input type="number" required min="0.01" step="0.01" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})}/></label>
+    <label className="form-field"><span>Date *</span><input type="date" required value={form.entry_date} onChange={e=>setForm({...form,entry_date:e.target.value})}/></label>
+    <label className="form-field"><span>Catégorie</span><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+    {kind==="bill"&&<><label className="form-field"><span>Consommation (facultatif)</span><input type="number" min="0" step="0.001" value={form.consumption} onChange={e=>setForm({...form,consumption:e.target.value})}/></label><label className="form-field"><span>Unité</span><select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}><option>kWh</option><option>m³</option><option>litres</option><option>mois</option><option>unités</option></select></label></>}
+    <label className="form-field"><span>Note (facultatif)</span><textarea rows={3} maxLength={1000} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>
+    {error&&<div className="form-error">{error}</div>}
+    <div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setModal(false)} disabled={saving}>Annuler</button><button type="submit" className="primary-button" disabled={saving}>{saving?"Enregistrement…":"Enregistrer"}</button></div>
+   </form>
+  </div></div>}
+ </div>;
+}
