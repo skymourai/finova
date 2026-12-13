@@ -112,7 +112,7 @@ export default function Budget({userId}:{userId:string|null}) {
      const future=await (supabase as any).from("budget_entries").delete().eq("recurrence_id",old.id).gt("recurrence_month",month);
      if(future.error){setError(future.error.message);return;}
     }
-    const changed=await (supabase as any).from("budget_recurring_expenses").update({end_month:old.start_month===month?month:previousMonth(month)}).eq("id",old.id);
+    const changed=await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",old.id);
     if(changed.error){setError(changed.error.message);setSaving(false);return;}
    }
    result=await (supabase as any).from("budget_entries").update({...payload,recurrence_id:null,recurrence_month:null}).eq("id",editing.id);
@@ -155,7 +155,7 @@ export default function Budget({userId}:{userId:string|null}) {
      const future=await (supabase as any).from("budget_entries").delete().eq("recurrence_id",template.id).gt("recurrence_month",month);
      if(future.error){setError("Arrêt de la récurrence impossible : "+future.error.message);return;}
     }
-    const changed=await (supabase as any).from("budget_recurring_expenses").update({end_month:template.start_month===month?month:previousMonth(month)}).eq("id",template.id);
+    const changed=await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",template.id);
     if(changed.error){setError("Arrêt de la récurrence impossible : "+changed.error.message);return;}
     await (supabase as any).from("budget_entries").delete().eq("recurrence_id",template.id).gt("recurrence_month",month);
    }
