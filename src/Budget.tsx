@@ -122,6 +122,8 @@ export default function Budget({userId}:{userId:string|null}) {
      if(changed.error){setError(changed.error.message);setSaving(false);return;}
      result=await (supabase as any).from("budget_entries").update({...payload,recurrence_id:old.id,recurrence_month:month}).eq("id",editing.id);
     }else{
+     const future=await (supabase as any).from("budget_entries").delete().eq("recurrence_id",old.id).gt("recurrence_month",month);
+     if(future.error){setError(future.error.message);setSaving(false);return;}
      const closed=await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",old.id);
      if(closed.error){setError(closed.error.message);setSaving(false);return;}
      const next=await (supabase as any).from("budget_recurring_expenses").insert({user_id:userId,series_id:old.series_id,title:payload.title,amount,category:payload.category,note:payload.note,start_month:month}).select("*").single();
