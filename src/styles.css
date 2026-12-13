@@ -1088,12 +1088,13 @@ footer span {
 }
 @media (max-width: 700px) {
   .sidebar {
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     width: auto;
     height: calc(68px + env(safe-area-inset-bottom));
-    padding: 5px max(8px, env(safe-area-inset-left)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
+    padding: 5px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     border-right: 0;
     border-top: 1px solid #29344a;
     background: rgba(9, 15, 30, .97);
