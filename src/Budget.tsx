@@ -43,13 +43,31 @@ export default function Budget({userId}:{userId:string|null}) {
  async function load(){
   if(!supabase||!userId){setEntries([]);setBudget(0);setBudgetInput("");setLoading(false);return;}
   setLoading(true);setError("");
-  const [er,sr]=await Promise.all([
+  const [er,sr,rr,br]=await Promise.all([
    (supabase as any).from("budget_entries").select("*").order("entry_date",{ascending:false}).order("created_at",{ascending:false}),
-   (supabase as any).from("budget_monthly_settings").select("*").eq("month",month).maybeSingle()
+   (supabase as any).from("budget_monthly_settings").select("*").eq("month",month).maybeSingle(),
+   (supabase as any).from("budget_recurring_expenses").select("*").lte("start_month",month).order("start_month",{ascending:true}),
+   (supabase as any).from("budget_recurring_settings").select("*").lte("start_month",month).order("start_month",{ascending:false})
   ]);
-  if(er.error)setError("Chargement des opérations impossible : "+er.error.message);else setEntries((er.data||[]) as Entry[]);
+  if(er.error)setError("Chargement des opérations impossible : "+er.error.message);
+  if(rr.error)setError("Chargement des dépenses récurrentes impossible : "+rr.error.message);
+  let rows=(er.data||[]) as Entry[];
+  const templates=((rr.data||[]) as RecurringExpense[]).filter(r=>!r.end_month||r.end_month>=month);
+  setRecurringExpenses(templates);
+  const activeBudget=((br.data||[]) as RecurringBudget[]).find(r=>!r.end_month||r.end_month>=month);
+  setBudgetRecurring(Boolean(activeBudget));
+  const amount=sr.data?Number(sr.data.amount):Number(activeBudget?.amount||0);
+  setBudget(amount);setBudgetInput(amount?String(amount):"");
+  if(!er.error&&!rr.error&&templates.length){
+   const missing=templates.filter(t=>!rows.some(e=>e.kind==="expense"&&e.recurrence_id===t.id&&e.recurrence_month===month));
+   if(missing.length){
+    const inserted=await (supabase as any).from("budget_entries").insert(missing.map(t=>({user_id:userId,kind:"expense",title:t.title,amount:t.amount,entry_date:month+"-01",category:t.category,consumption:null,unit:null,note:t.note,recurrence_id:t.id,recurrence_month:month}))).select("*");
+    if(inserted.error)setError("Création des dépenses récurrentes impossible : "+inserted.error.message);
+    else rows=[...rows,...(inserted.data||[])];
+   }
+  }
+  if(!er.error)setEntries(rows);
   if(sr.error)setError("Chargement du budget mensuel impossible : "+sr.error.message);
-  else {const amount=Number(sr.data?.amount||0);setBudget(amount);setBudgetInput(sr.data?String(amount):"");}
   setLoading(false);
  }
  useEffect(()=>{void load();},[userId,month]);
@@ -59,25 +77,47 @@ export default function Budget({userId}:{userId:string|null}) {
   const amount=Number(budgetInput);if(!Number.isFinite(amount)||amount<0){setError("Saisis un montant valide.");return;}
   setSaving(true);setError("");setNotice("");
   const found=await (supabase as any).from("budget_monthly_settings").select("id").eq("month",month).maybeSingle();
-  const result=found.data?.id
-   ? await (supabase as any).from("budget_monthly_settings").update({amount}).eq("id",found.data.id)
-   : await (supabase as any).from("budget_monthly_settings").insert({user_id:userId,month,amount});
-  if(result.error)setError("Enregistrement du budget impossible : "+result.error.message);
-  else {setBudget(amount);setNotice("Budget mensuel enregistré.");}
+  let result:any=null;
+  if(budgetRecurring){
+   const active=await (supabase as any).from("budget_recurring_settings").select("*").lte("start_month",month).or("end_month.is.null,end_month.gte."+month).order("start_month",{ascending:false}).limit(1).maybeSingle();
+   if(active.data)await (supabase as any).from("budget_recurring_settings").update({end_month:previousMonth(month)}).eq("id",active.data.id);
+   result=await (supabase as any).from("budget_recurring_settings").insert({user_id:userId,amount,start_month:month});
+  }
+  if(!result||!result.error){
+   result=found.data?.id
+    ? await (supabase as any).from("budget_monthly_settings").update({amount}).eq("id",found.data.id)
+    : await (supabase as any).from("budget_monthly_settings").insert({user_id:userId,month,amount});
+  }
+  if(result?.error)setError("Enregistrement du budget impossible : "+result.error.message);
+  else {setBudget(amount);setNotice(budgetRecurring?"Budget reconduit à partir de ce mois.":"Budget mensuel enregistré.");}
   setSaving(false);
  }
- function createEntry(k:"expense"|"bill"){setKind(k);setEditing(null);setForm({...initialForm,entry_date:today(),category:k==="bill"?"Énergie":"Alimentation"});setError("");setModal(true);}
- function editEntry(entry:Entry){setKind(entry.kind);setEditing(entry);setForm({title:entry.title,amount:String(entry.amount),entry_date:entry.entry_date,category:entry.category||"Autres",consumption:entry.consumption==null?"":String(entry.consumption),unit:entry.unit||"kWh",note:entry.note||""});setError("");setModal(true);}
+ function createEntry(k:"expense"|"bill"){setKind(k);setEditing(null);setRepeatExpense(false);setApplyForward(false);setForm({...initialForm,entry_date:today(),category:k==="bill"?"Énergie":"Alimentation"});setError("");setModal(true);}
+ function editEntry(entry:Entry){setKind(entry.kind);setEditing(entry);setRepeatExpense(Boolean(entry.recurrence_id));setApplyForward(false);setForm({title:entry.title,amount:String(entry.amount),entry_date:entry.entry_date,category:entry.category||"Autres",consumption:entry.consumption==null?"":String(entry.consumption),unit:entry.unit||"kWh",note:entry.note||""});setError("");setModal(true);}
  async function saveEntry(e:FormEvent){
   e.preventDefault();if(!supabase||!userId)return;
   const amount=Number(form.amount);if(!form.title.trim()||!Number.isFinite(amount)||amount<=0){setError("Renseigne un libellé et un montant supérieur à zéro.");return;}
   setSaving(true);setError("");
   const payload={kind,title:form.title.trim(),amount,entry_date:form.entry_date,category:form.category,consumption:form.consumption?Number(form.consumption):null,unit:form.consumption?form.unit:null,note:form.note.trim()||null};
-  const result=editing
-   ? await (supabase as any).from("budget_entries").update(payload).eq("id",editing.id)
-   : await (supabase as any).from("budget_entries").insert({...payload,user_id:userId});
+  let result:any;
+  if(editing&&editing.recurrence_id&&applyForward&&kind==="expense"){
+   const old=recurringExpenses.find(r=>r.id===editing.recurrence_id);
+   if(old){
+    const closed=await (supabase as any).from("budget_recurring_expenses").update({end_month:previousMonth(month)}).eq("id",old.id);
+    if(closed.error){setError(closed.error.message);setSaving(false);return;}
+    const next=await (supabase as any).from("budget_recurring_expenses").insert({user_id:userId,series_id:old.series_id,title:payload.title,amount,category:payload.category,note:payload.note,start_month:month}).select("*").single();
+    if(next.error){setError(next.error.message);setSaving(false);return;}
+    result=await (supabase as any).from("budget_entries").update({...payload,recurrence_id:next.data.id,recurrence_month:month}).eq("id",editing.id);
+   }else result=await (supabase as any).from("budget_entries").update(payload).eq("id",editing.id);
+  }else if(editing)result=await (supabase as any).from("budget_entries").update(payload).eq("id",editing.id);
+  else if(kind==="expense"&&repeatExpense){
+   const series=crypto.randomUUID();
+   const template=await (supabase as any).from("budget_recurring_expenses").insert({user_id:userId,series_id:series,title:payload.title,amount,category:payload.category,note:payload.note,start_month:month}).select("*").single();
+   if(template.error){setError(template.error.message);setSaving(false);return;}
+   result=await (supabase as any).from("budget_entries").insert({...payload,user_id:userId,recurrence_id:template.data.id,recurrence_month:month});
+  }else result=await (supabase as any).from("budget_entries").insert({...payload,user_id:userId});
   if(result.error)setError("Enregistrement impossible : "+result.error.message);
-  else {setModal(false);setNotice(editing?"Opération modifiée.":kind==="bill"?"Facture ajoutée.":"Dépense ajoutée.");await load();}
+  else {setModal(false);setNotice(editing?"Opération modifiée.":kind==="bill"?"Facture ajoutée.":repeatExpense?"Dépense récurrente créée.":"Dépense ajoutée.");await load();}
   setSaving(false);
  }
  async function deleteEntry(entry:Entry){
@@ -86,6 +126,18 @@ export default function Budget({userId}:{userId:string|null}) {
   if(result.error)setError("Suppression impossible : "+result.error.message);else{setNotice("Opération supprimée.");await load();}
  }
  function moveMonth(delta:number){const d=new Date(month+"-01T12:00:00");d.setMonth(d.getMonth()+delta);setMonth(monthOf(d));}
+ async function toggleBudgetRecurring(enabled:boolean){
+  if(!supabase||!userId)return;
+  setSaving(true);setError("");
+  if(enabled){
+   const r=await (supabase as any).from("budget_recurring_settings").insert({user_id:userId,amount:budget,start_month:month});
+   if(r.error)setError(r.error.message);else setNotice("Le budget sera reconduit chaque mois à partir de ce mois.");
+  }else{
+   const r=await (supabase as any).from("budget_recurring_settings").select("*").lte("start_month",month).or("end_month.is.null,end_month.gte."+month).order("start_month",{ascending:false}).limit(1).maybeSingle();
+   if(r.data){const u=await (supabase as any).from("budget_recurring_settings").update({end_month:previousMonth(month)}).eq("id",r.data.id);if(u.error)setError(u.error.message);else setNotice("La reconduction est arrêtée à partir de ce mois.");}
+  }
+  setSaving(false);await load();
+ }
  const visible=tab==="expenses"?expenses:tab==="bills"?bills:current;
  if(!userId)return <section className="budget-panel"><div className="budget-empty"><Wallet size={28}/><h2>Connecte-toi pour accéder à ton Budget</h2><p>Connecte-toi avec Google depuis la Vue d’ensemble pour retrouver tes données.</p></div></section>;
 
@@ -95,7 +147,7 @@ export default function Budget({userId}:{userId:string|null}) {
   {error&&<div className="setup-alert error-alert" role="alert"><div>{error}</div><button onClick={()=>setError("")}>Fermer</button></div>}
   <div className="budget-month"><button className="icon-button" aria-label="Mois précédent" onClick={()=>moveMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button className="icon-button" aria-label="Mois suivant" onClick={()=>moveMonth(1)}><ChevronRight size={18}/></button></div>
   <section className="budget-metrics">
-   <article className="budget-card budget-card-main"><div className="budget-card-label"><Wallet size={17}/> Budget mensuel</div><strong>{money(budget)}</strong><form className="budget-inline-form" onSubmit={saveBudget}><input aria-label="Montant du budget mensuel" type="number" min="0" step="0.01" placeholder="Définir le budget (€)" value={budgetInput} onChange={e=>setBudgetInput(e.target.value)}/><button className="primary-button" disabled={saving}>{saving?"…":"Enregistrer"}</button></form></article>
+   <article className="budget-card budget-card-main"><div className="budget-card-label"><Wallet size={17}/> Budget mensuel</div><strong>{money(budget)}</strong><form className="budget-inline-form" onSubmit={saveBudget}><input aria-label="Montant du budget mensuel" type="number" min="0" step="0.01" placeholder="Définir le budget (€)" value={budgetInput} onChange={e=>setBudgetInput(e.target.value)}/><button className="primary-button" disabled={saving}>{saving?"…":"Enregistrer"}</button></form><label className="budget-recurring-toggle"><input type="checkbox" checked={budgetRecurring} onChange={e=>void toggleBudgetRecurring(e.target.checked)}/> Reconduire ce budget chaque mois</label></article>
    <article className="budget-card"><div className="budget-card-label"><Receipt size={17}/> Dépenses totales</div><strong>{money(spent)}</strong><span>{expenses.length} dépense(s) comptabilisée(s) · {bills.length} facture(s) hors budget</span></article>
    <article className="budget-card"><div className="budget-card-label"><CreditCard size={17}/> Reste disponible</div><strong className={remaining<0?"budget-negative":"budget-positive"}>{money(remaining)}</strong><span>{budget>0?Math.min(100,spent/budget*100).toFixed(0)+" % utilisé":"Définis ton budget"}</span></article>
   </section>
@@ -114,6 +166,8 @@ export default function Budget({userId}:{userId:string|null}) {
     <label className="form-field"><span>Montant (€) *</span><input type="number" required min="0.01" step="0.01" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})}/></label>
     <label className="form-field"><span>Date *</span><input type="date" required value={form.entry_date} onChange={e=>setForm({...form,entry_date:e.target.value})}/></label>
     <label className="form-field"><span>Catégorie</span><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+    {kind==="expense"&&!editing&&<label className="budget-recurring-toggle"><input type="checkbox" checked={repeatExpense} onChange={e=>setRepeatExpense(e.target.checked)}/> Répéter cette dépense chaque mois</label>}
+    {kind==="expense"&&editing?.recurrence_id&&<><label className="budget-recurring-toggle"><input type="checkbox" checked={applyForward} onChange={e=>setApplyForward(e.target.checked)}/> Modifier cette dépense à partir de ce mois et pour les suivants</label><p className="muted">Sans cette option, seul le mois sélectionné sera modifié.</p></>}
     {kind==="bill"&&<><label className="form-field"><span>Consommation (facultatif)</span><input type="number" min="0" step="0.001" value={form.consumption} onChange={e=>setForm({...form,consumption:e.target.value})}/></label><label className="form-field"><span>Unité</span><select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}><option>kWh</option><option>m³</option><option>litres</option><option>mois</option><option>unités</option></select></label></>}
     <label className="form-field"><span>Note (facultatif)</span><textarea rows={3} maxLength={1000} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>
     {error&&<div className="form-error">{error}</div>}
