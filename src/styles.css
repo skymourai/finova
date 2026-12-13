@@ -1419,3 +1419,9 @@ footer span {
  .budget-tabs { gap:3px; }
  .budget-tabs button { padding:8px 9px; font-size:11px; }
 }
+
+
+/* Options de reconduction du module Budget */
+.budget-recurring-toggle { display:flex; align-items:center; gap:9px; color:#b9c4d7; font-size:12px; line-height:1.45; cursor:pointer; }
+.budget-recurring-toggle input { width:16px; height:16px; flex:0 0 16px; accent-color:#a78bfa; }
+.budget-card-main .budget-recurring-toggle { margin-top:2px; }
