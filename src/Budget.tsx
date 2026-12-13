@@ -3,10 +3,13 @@ import type { FormEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Receipt, Trash2, Wallet, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
-type Entry = { id:string; user_id:string; kind:"expense"|"bill"; title:string; amount:number; entry_date:string; category:string|null; consumption:number|null; unit:string|null; note:string|null; created_at:string; updated_at:string };
+type Entry = { id:string; user_id:string; kind:"expense"|"bill"; title:string; amount:number; entry_date:string; category:string|null; consumption:number|null; unit:string|null; note:string|null; recurrence_id:string|null; recurrence_month:string|null; created_at:string; updated_at:string };
+type RecurringExpense = { id:string; user_id:string; series_id:string; title:string; amount:number; category:string|null; note:string|null; start_month:string; end_month:string|null };
+type RecurringBudget = { id:string; user_id:string; amount:number; start_month:string; end_month:string|null };
 type Tab = "overview"|"expenses"|"bills"|"history";
 const categories = ["Alimentation","Logement","Transport","Santé","Loisirs","Shopping","Abonnements","Énergie","Eau","Internet","Assurances","Impôts","Autres"];
 function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function previousMonth(m:string){const d=new Date(m+"-01T12:00:00");d.setMonth(d.getMonth()-1);return monthOf(d);}
 function monthOf(d:Date){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
 function money(n:number){return new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR"}).format(n);}
 function dateText(s:string){return new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(s+"T12:00:00"));}
@@ -17,6 +20,10 @@ export default function Budget({userId}:{userId:string|null}) {
  const [tab,setTab]=useState<Tab>("overview");
  const [budget,setBudget]=useState(0);
  const [budgetInput,setBudgetInput]=useState("");
+ const [budgetRecurring,setBudgetRecurring]=useState(false);
+ const [recurringExpenses,setRecurringExpenses]=useState<RecurringExpense[]>([]);
+ const [repeatExpense,setRepeatExpense]=useState(false);
+ const [applyForward,setApplyForward]=useState(false);
  const [entries,setEntries]=useState<Entry[]>([]);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
@@ -29,7 +36,7 @@ export default function Budget({userId}:{userId:string|null}) {
  const current=useMemo(()=>entries.filter(e=>e.entry_date.slice(0,7)===month),[entries,month]);
  const expenses=current.filter(e=>e.kind==="expense");
  const bills=current.filter(e=>e.kind==="bill");
- const spent=current.reduce((s,e)=>s+Number(e.amount),0);
+ const spent=expenses.reduce((s,e)=>s+Number(e.amount),0);
  const remaining=budget-spent;
  const monthLabel=new Intl.DateTimeFormat("fr-FR",{month:"long",year:"numeric"}).format(new Date(month+"-01T12:00:00"));
 
@@ -89,19 +96,19 @@ export default function Budget({userId}:{userId:string|null}) {
   <div className="budget-month"><button className="icon-button" aria-label="Mois précédent" onClick={()=>moveMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button className="icon-button" aria-label="Mois suivant" onClick={()=>moveMonth(1)}><ChevronRight size={18}/></button></div>
   <section className="budget-metrics">
    <article className="budget-card budget-card-main"><div className="budget-card-label"><Wallet size={17}/> Budget mensuel</div><strong>{money(budget)}</strong><form className="budget-inline-form" onSubmit={saveBudget}><input aria-label="Montant du budget mensuel" type="number" min="0" step="0.01" placeholder="Définir le budget (€)" value={budgetInput} onChange={e=>setBudgetInput(e.target.value)}/><button className="primary-button" disabled={saving}>{saving?"…":"Enregistrer"}</button></form></article>
-   <article className="budget-card"><div className="budget-card-label"><Receipt size={17}/> Dépenses totales</div><strong>{money(spent)}</strong><span>{expenses.length} dépense(s) · {bills.length} facture(s)</span></article>
+   <article className="budget-card"><div className="budget-card-label"><Receipt size={17}/> Dépenses totales</div><strong>{money(spent)}</strong><span>{expenses.length} dépense(s) comptabilisée(s) · {bills.length} facture(s) hors budget</span></article>
    <article className="budget-card"><div className="budget-card-label"><CreditCard size={17}/> Reste disponible</div><strong className={remaining<0?"budget-negative":"budget-positive"}>{money(remaining)}</strong><span>{budget>0?Math.min(100,spent/budget*100).toFixed(0)+" % utilisé":"Définis ton budget"}</span></article>
   </section>
   {budget>0&&<div className="budget-progress"><div style={{width:Math.min(100,spent/budget*100)+"%"}}/></div>}
   <div className="budget-tabs">{([{id:"overview",label:"Vue d’ensemble"},{id:"expenses",label:"Dépenses"},{id:"bills",label:"Factures"},{id:"history",label:"Historique"}] as {id:Tab;label:string}[]).map(t=><button key={t.id} className={tab===t.id?"active":""} onClick={()=>setTab(t.id)}>{t.label}</button>)}</div>
   <section className="budget-panel">
-   <div className="budget-panel-heading"><div><h2>{tab==="overview"?"Dernières opérations":tab==="expenses"?"Mes dépenses":tab==="bills"?"Mes factures":"Historique du mois"}</h2><p className="muted">Les factures et dépenses sont imputées au même budget mensuel.</p></div></div>
+   <div className="budget-panel-heading"><div><h2>{tab==="overview"?"Dernières opérations":tab==="expenses"?"Mes dépenses":tab==="bills"?"Mes factures":"Historique du mois"}</h2><p className="muted">{tab==="bills"?"Historique des factures et consommations réelles, sans impact sur ton budget.":"Seules les dépenses réduisent le budget. Les factures restent un historique séparé."}</p></div></div>
    <div className="budget-quick-actions"><button onClick={()=>createEntry("expense")}><Plus size={15}/> Nouvelle dépense</button><button onClick={()=>createEntry("bill")}><Plus size={15}/> Ajouter une facture</button></div>
    {loading?<div className="budget-empty">Chargement…</div>:visible.length===0?<div className="budget-empty"><CalendarDays size={25}/><strong>Aucune opération pour ce mois</strong><span>Ajoute une dépense ou une facture pour commencer.</span></div>:
-    <div className="budget-entry-list">{(tab==="overview"?visible.slice(0,8):visible).map(entry=><div className="budget-entry" key={entry.id}><div className="budget-entry-icon">{entry.kind==="bill"?<Receipt size={18}/>:<Wallet size={18}/>}</div><div className="budget-entry-info"><strong>{entry.title}</strong><span>{entry.category||"Autres"} · {dateText(entry.entry_date)}{entry.consumption!=null?" · "+entry.consumption+" "+(entry.unit||""):""}</span>{entry.note&&<small>{entry.note}</small>}</div><div className="budget-entry-amount">{money(Number(entry.amount))}<span>{entry.kind==="bill"?"Facture":"Dépense"}</span></div><div className="budget-entry-actions"><button className="icon-button" aria-label="Modifier" onClick={()=>editEntry(entry)}><Pencil size={15}/></button><button className="icon-button" aria-label="Supprimer" onClick={()=>deleteEntry(entry)}><Trash2 size={15}/></button></div></div>)}</div>}
+    <div className="budget-entry-list">{(tab==="overview"?visible.slice(0,8):visible).map(entry=><div className="budget-entry" key={entry.id}><div className="budget-entry-icon">{entry.kind==="bill"?<Receipt size={18}/>:<Wallet size={18}/>}</div><div className="budget-entry-info"><strong>{entry.title}</strong><span>{entry.category||"Autres"} · {dateText(entry.entry_date)}{entry.consumption!=null?" · "+entry.consumption+" "+(entry.unit||""):""}</span>{entry.note&&<small>{entry.note}</small>}</div><div className="budget-entry-amount">{money(Number(entry.amount))}<span>{entry.kind==="bill"?"Facture hors budget":entry.recurrence_id?"Dépense récurrente":"Dépense"}</span></div><div className="budget-entry-actions"><button className="icon-button" aria-label="Modifier" onClick={()=>editEntry(entry)}><Pencil size={15}/></button><button className="icon-button" aria-label="Supprimer" onClick={()=>deleteEntry(entry)}><Trash2 size={15}/></button></div></div>)}</div>}
   </section>
   <div className="budget-separation"><Wallet size={16}/> Le Budget est indépendant de ton patrimoine : aucune opération ne modifie tes comptes ou tes investissements.</div>
-  {modal&&<div className="modal-overlay" onClick={()=>!saving&&setModal(false)}><div className="account-modal" role="dialog" aria-modal="true" aria-labelledby="budget-entry-title" onClick={e=>e.stopPropagation()}><div className="modal-header"><div><p className="eyebrow">{kind==="bill"?"SUIVI DES FACTURES":"SUIVI DES DÉPENSES"}</p><h2 id="budget-entry-title">{editing?"Modifier l’opération":kind==="bill"?"Ajouter une facture":"Ajouter une dépense"}</h2><p className="muted">Cette opération sera imputée au budget de son mois.</p></div><button className="icon-button" onClick={()=>setModal(false)} disabled={saving}><X size={19}/></button></div>
+  {modal&&<div className="modal-overlay" onClick={()=>!saving&&setModal(false)}><div className="account-modal" role="dialog" aria-modal="true" aria-labelledby="budget-entry-title" onClick={e=>e.stopPropagation()}><div className="modal-header"><div><p className="eyebrow">{kind==="bill"?"SUIVI DES FACTURES":"SUIVI DES DÉPENSES"}</p><h2 id="budget-entry-title">{editing?"Modifier l’opération":kind==="bill"?"Ajouter une facture":"Ajouter une dépense"}</h2><p className="muted">{kind==="bill"?"Cette facture est conservée à titre historique et ne modifie jamais le budget.":"Cette dépense réduit le budget du mois sélectionné."}</p></div><button className="icon-button" onClick={()=>setModal(false)} disabled={saving}><X size={19}/></button></div>
    <form onSubmit={saveEntry}>
     <label className="form-field"><span>Libellé *</span><input autoFocus required maxLength={120} placeholder={kind==="bill"?"Ex. Facture électricité":"Ex. Courses alimentaires"} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
     <label className="form-field"><span>Montant (€) *</span><input type="number" required min="0.01" step="0.01" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})}/></label>
