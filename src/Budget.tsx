@@ -97,7 +97,7 @@ export default function Budget({userId}:{userId:string|null}) {
   else {setBudget(amount);setNotice(budgetRecurring?"Budget reconduit à partir de ce mois.":"Budget mensuel enregistré.");}
   setSaving(false);
  }
- function createEntry(k:"expense"|"bill"){setKind(k);setEditing(null);setRepeatExpense(false);setApplyForward(false);setStopRecurrence(false);setForm({...initialForm,entry_date:today(),category:k==="bill"?"Énergie":"Alimentation"});setError("");setModal(true);}
+ function createEntry(k:"expense"|"bill"){setKind(k);setEditing(null);setRepeatExpense(false);setApplyForward(false);setStopRecurrence(false);setForm({...initialForm,entry_date:month===monthOf(new Date())?today():month+"-01",category:k==="bill"?"Énergie":"Alimentation"});setError("");setModal(true);}
  function editEntry(entry:Entry){setKind(entry.kind);setEditing(entry);setRepeatExpense(Boolean(entry.recurrence_id));setApplyForward(false);setStopRecurrence(false);setForm({title:entry.title,amount:String(entry.amount),entry_date:entry.entry_date,category:entry.category||"Autres",consumption:entry.consumption==null?"":String(entry.consumption),unit:entry.unit||"kWh",note:entry.note||""});setError("");setModal(true);}
  async function saveEntry(e:FormEvent){
   e.preventDefault();if(!supabase||!userId)return;
