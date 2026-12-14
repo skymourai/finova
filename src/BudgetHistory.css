@@ -1,0 +1,30 @@
+
+.budget-history-page { display:flex; flex-direction:column; gap:18px; }
+.budget-history-top { display:flex; flex-direction:column; gap:18px; }
+.budget-history-title { display:flex; align-items:center; gap:14px; }
+.budget-history-title h1 { margin:0 0 6px; font-size:25px; letter-spacing:-.6px; }
+.budget-history-icon { width:46px; height:46px; display:grid; place-items:center; border-radius:13px; color:#d8ccff; background:rgba(167,139,250,.15); border:1px solid rgba(167,139,250,.28); }
+.budget-history-controls,.budget-history-filters { display:flex; align-items:end; flex-wrap:wrap; gap:12px; }
+.budget-history-mode { display:flex; gap:5px; padding:4px; border:1px solid #293750; border-radius:10px; background:#0c1628; }
+.budget-history-mode button { padding:8px 13px; border:0; border-radius:7px; color:#91a0b8; background:transparent; font:inherit; font-size:12px; cursor:pointer; }
+.budget-history-mode button.active { color:#eee7ff; background:rgba(167,139,250,.18); }
+.budget-history-select { display:flex; flex-direction:column; gap:6px; min-width:190px; color:#9ba9bf; font-size:11px; }
+.budget-history-select select { padding:10px 12px; border:1px solid #34415a; border-radius:8px; background:#111d31; color:#edf2ff; font:inherit; font-size:12px; }
+.budget-history-panel { padding:21px; border:1px solid #26334b; border-radius:16px; background:rgba(13,22,39,.88); }
+.budget-history-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.budget-history-heading h2 { margin:0 0 6px; font-size:16px; color:#edf2ff; }
+.budget-history-heading p { margin:0; color:#8492aa; font-size:11px; }
+.budget-history-total { color:#d8ccff; font-size:14px; font-weight:700; white-space:nowrap; }
+.budget-history-chart { width:100%; min-height:260px; }
+.budget-history-empty { min-height:180px; display:grid; place-items:center; color:#8290a8; font-size:12px; }
+.budget-history-note { color:#71819b; font-size:10px; line-height:1.5; }
+@media(max-width:600px) {
+ .budget-history-title h1 { font-size:21px; }
+ .budget-history-controls,.budget-history-filters { align-items:stretch; flex-direction:column; }
+ .budget-history-mode { width:100%; }
+ .budget-history-mode button { flex:1; padding:9px 5px; font-size:11px; }
+ .budget-history-select { width:100%; min-width:0; }
+ .budget-history-panel { padding:14px 10px; }
+ .budget-history-heading { flex-direction:column; }
+ .budget-history-chart { margin-left:-5px; width:calc(100% + 10px); }
+}
