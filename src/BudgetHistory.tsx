@@ -149,15 +149,14 @@ export default function BudgetHistory({
     });
   }, [expenses, expenseCategory, mode, periods]);
 
-  const selectedBills = billTitle === "all" ? bills : bills.filter((entry) => entry.title === billTitle);
-  const billUnits = Array.from(new Set(selectedBills.filter((entry) => entry.consumption != null).map((entry) => entry.unit || "unités")));
-  const billConsumptionUnit = billUnits.length === 1 ? billUnits[0] : null;
-
-  const billConsumptionChartData = useMemo(() => periods.map((period) => {
-    const total = selectedBills.filter((entry) => (mode === "months" ? entry.entry_date.slice(0, 7) === period : entry.entry_date.slice(0, 4) === period) && entry.consumption != null)
-      .reduce((sum, entry) => sum + Number(entry.consumption), 0);
-    return { period, label: periodLabel(period, mode), amount: total };
-  }), [selectedBills, mode, periods]);
+  const consumptionGroups = useMemo(() => {
+    const keys = new Map<string, { title: string; unit: string }>();
+    bills.filter((entry) => entry.consumption != null).forEach((entry) => {
+      const unit = entry.unit || "unités";
+      keys.set(entry.title + "::" + unit, { title: entry.title, unit });
+    });
+    return Array.from(keys.values()).filter((group) => billTitle === "all" || group.title === billTitle);
+  }, [bills, billTitle]);
 
   const billChartData = useMemo(() => {
     const filtered = billTitle === "all" ? bills : bills.filter((entry) => entry.title === billTitle);
@@ -228,21 +227,30 @@ export default function BudgetHistory({
         data={billChartData}
         loading={loading}
       />
-      {billTitle !== "all" && billConsumptionUnit && (
-        <HistoryChart
-          title="Évolution de la consommation"
-          description={"Consommation enregistrée pour " + billTitle + ", en " + billConsumptionUnit + "."}
-          data={billConsumptionChartData}
-          loading={loading}
-          valueFormatter={(value) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(value) + " " + billConsumptionUnit}
-          totalLabel={billConsumptionUnit}
-        />
-      )}
-      {billTitle === "all" && bills.some((entry) => entry.consumption != null) && (
-        <p className="budget-history-note">Pour comparer la consommation, sélectionne une facture précise : les unités (kWh, m³, litres…) ne peuvent pas être additionnées entre elles.</p>
-      )}
-      {billTitle !== "all" && !billConsumptionUnit && (
-        <p className="budget-history-note">Aucune consommation renseignée pour cette facture.</p>
+      {consumptionGroups.map((group) => {
+        const data = periods.map((period) => {
+          const total = bills.filter((entry) =>
+            entry.title === group.title &&
+            (entry.unit || "unités") === group.unit &&
+            entry.consumption != null &&
+            (mode === "months" ? entry.entry_date.slice(0, 7) === period : entry.entry_date.slice(0, 4) === period)
+          ).reduce((sum, entry) => sum + Number(entry.consumption), 0);
+          return { period, label: periodLabel(period, mode), amount: total };
+        });
+        return (
+          <HistoryChart
+            key={group.title + "::" + group.unit}
+            title={"Consommation · " + group.title}
+            description={"Historique de consommation en " + group.unit + "."}
+            data={data}
+            loading={loading}
+            valueFormatter={(value) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(value) + " " + group.unit}
+            totalLabel={group.unit}
+          />
+        );
+      })}
+      {!loading && consumptionGroups.length === 0 && (
+        <p className="budget-history-note">Aucune consommation renseignée sur les factures enregistrées pour le moment.</p>
       )}
       <p className="budget-history-note">Les graphiques utilisent uniquement les opérations déjà enregistrées dans ton Budget. Aucune donnée n’est modifiée.</p>
     </div>
