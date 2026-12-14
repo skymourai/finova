@@ -28,3 +28,7 @@
  .budget-history-heading { flex-direction:column; }
  .budget-history-chart { margin-left:-5px; width:calc(100% + 10px); }
 }
+
+.budget-history-launch { display:flex; justify-content:flex-start; margin-top:-8px; }
+.budget-history-launch .secondary-button { border-color:var(--accent-border); color:#e4dcff; background:rgba(167,139,250,.10); }
+@media(max-width:600px) { .budget-history-launch .secondary-button { width:100%; justify-content:center; } }
