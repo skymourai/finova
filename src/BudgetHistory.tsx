@@ -18,6 +18,8 @@ type BudgetHistoryEntry = {
   amount: number;
   entry_date: string;
   category: string | null;
+  consumption: number | null;
+  unit: string | null;
 };
 
 type PeriodMode = "months" | "years";
@@ -37,11 +39,15 @@ function HistoryChart({
   description,
   data,
   loading,
+  valueFormatter = euro,
+  totalLabel,
 }: {
   title: string;
   description: string;
   data: { period: string; label: string; amount: number }[];
   loading: boolean;
+  valueFormatter?: (value: number) => string;
+  totalLabel?: string;
 }) {
   return (
     <section className="budget-history-panel">
@@ -50,7 +56,7 @@ function HistoryChart({
           <h2>{title}</h2>
           <p>{description}</p>
         </div>
-        <span className="budget-history-total">{euro(data.reduce((sum, item) => sum + item.amount, 0))}</span>
+        <span className="budget-history-total">{valueFormatter(data.reduce((sum, item) => sum + item.amount, 0))}{totalLabel ? " · " + totalLabel : ""}</span>
       </div>
       {loading ? (
         <div className="budget-history-empty">Chargement des données…</div>
@@ -66,7 +72,7 @@ function HistoryChart({
                 tick={{ fill: "#8290a8", fontSize: 10 }}
                 axisLine={{ stroke: "#34415a" }}
                 tickLine={false}
-                tickFormatter={(value: number) => euro(value)}
+                tickFormatter={(value: number) => valueFormatter(value)}
               />
               <YAxis
                 type="category"
@@ -78,7 +84,7 @@ function HistoryChart({
               />
               <Tooltip
                 cursor={{ fill: "rgba(167,139,250,.08)" }}
-                formatter={(value) => [euro(Number(value)), "Montant"]}
+                formatter={(value) => [valueFormatter(Number(value)), totalLabel || "Montant"]}
                 labelStyle={{ color: "#edf2ff" }}
                 contentStyle={{ background: "#111d31", border: "1px solid #34415a", borderRadius: 9, color: "#edf2ff" }}
               />
@@ -142,6 +148,16 @@ export default function BudgetHistory({
       return { period, label: periodLabel(period, mode), amount: total };
     });
   }, [expenses, expenseCategory, mode, periods]);
+
+  const selectedBills = billTitle === "all" ? bills : bills.filter((entry) => entry.title === billTitle);
+  const billUnits = Array.from(new Set(selectedBills.filter((entry) => entry.consumption != null).map((entry) => entry.unit || "unités")));
+  const billConsumptionUnit = billUnits.length === 1 ? billUnits[0] : null;
+
+  const billConsumptionChartData = useMemo(() => periods.map((period) => {
+    const total = selectedBills.filter((entry) => (mode === "months" ? entry.entry_date.slice(0, 7) === period : entry.entry_date.slice(0, 4) === period) && entry.consumption != null)
+      .reduce((sum, entry) => sum + Number(entry.consumption), 0);
+    return { period, label: periodLabel(period, mode), amount: total };
+  }), [selectedBills, mode, periods]);
 
   const billChartData = useMemo(() => {
     const filtered = billTitle === "all" ? bills : bills.filter((entry) => entry.title === billTitle);
@@ -212,6 +228,22 @@ export default function BudgetHistory({
         data={billChartData}
         loading={loading}
       />
+      {billTitle !== "all" && billConsumptionUnit && (
+        <HistoryChart
+          title="Évolution de la consommation"
+          description={"Consommation enregistrée pour " + billTitle + ", en " + billConsumptionUnit + "."}
+          data={billConsumptionChartData}
+          loading={loading}
+          valueFormatter={(value) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(value) + " " + billConsumptionUnit}
+          totalLabel={billConsumptionUnit}
+        />
+      )}
+      {billTitle === "all" && bills.some((entry) => entry.consumption != null) && (
+        <p className="budget-history-note">Pour comparer la consommation, sélectionne une facture précise : les unités (kWh, m³, litres…) ne peuvent pas être additionnées entre elles.</p>
+      )}
+      {billTitle !== "all" && !billConsumptionUnit && (
+        <p className="budget-history-note">Aucune consommation renseignée pour cette facture.</p>
+      )}
       <p className="budget-history-note">Les graphiques utilisent uniquement les opérations déjà enregistrées dans ton Budget. Aucune donnée n’est modifiée.</p>
     </div>
   );
