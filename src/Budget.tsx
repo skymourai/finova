@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Receipt, Trash2, Wallet, X, TrendingUp } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Receipt, Trash2, Wallet, X, TrendingUp, BarChart3 } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import BudgetHistory from "./BudgetHistory";
 
 type Entry = { id:string; user_id:string; kind:"expense"|"bill"|"gain"; title:string; amount:number; entry_date:string; category:string|null; consumption:number|null; unit:string|null; note:string|null; recurrence_id:string|null; recurrence_month:string|null; created_at:string; updated_at:string };
 type RecurringExpense = { id:string; user_id:string; series_id:string; title:string; amount:number; category:string|null; note:string|null; start_month:string; end_month:string|null };
@@ -19,6 +20,7 @@ const initialForm={title:"",amount:"",entry_date:today(),category:"Alimentation"
 export default function Budget({userId}:{userId:string|null}) {
  const [month,setMonth]=useState(monthOf(new Date()));
  const [tab,setTab]=useState<Tab>("overview");
+ const [showHistory,setShowHistory]=useState(false);
  const [budget,setBudget]=useState(0);
  const [budgetInput,setBudgetInput]=useState("");
  const [budgetRecurring,setBudgetRecurring]=useState(false);
@@ -199,8 +201,11 @@ export default function Budget({userId}:{userId:string|null}) {
  const visible=tab==="expenses"?expenses:tab==="bills"?bills:current;
  if(!userId)return <section className="budget-panel"><div className="budget-empty"><Wallet size={28}/><h2>Connecte-toi pour accéder à ton Budget</h2><p>Connecte-toi avec Google depuis la Vue d’ensemble pour retrouver tes données.</p></div></section>;
 
+ if(showHistory) return <BudgetHistory entries={entries} loading={loading} onBack={()=>setShowHistory(false)} />;
+
  return <div className="budget-page">
   <section className="welcome-row"><div><p className="eyebrow">GESTION DU QUOTIDIEN</p><h1>Mon Budget</h1><p className="muted">Suis tes dépenses, tes gains et tes factures mois par mois.</p></div><div className="budget-top-actions"><button className="secondary-button" onClick={()=>createEntry("gain")}><TrendingUp size={17}/> Ajouter un gain</button><button className="primary-button" onClick={()=>createEntry("expense")}><Plus size={17}/> Ajouter une dépense</button></div></section>
+  <div className="budget-history-launch"><button className="secondary-button" onClick={()=>setShowHistory(true)}><BarChart3 size={17}/> Graphique historique</button></div>
   {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice("")}>Fermer</button></div>}
   {error&&<div className="setup-alert error-alert" role="alert"><div>{error}</div><button onClick={()=>setError("")}>Fermer</button></div>}
   <div className="budget-month"><button className="icon-button" aria-label="Mois précédent" onClick={()=>moveMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button className="icon-button" aria-label="Mois suivant" onClick={()=>moveMonth(1)}><ChevronRight size={18}/></button></div>
