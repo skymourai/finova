@@ -5,7 +5,7 @@ import {
   Activity, ArrowDownRight, Bell, BriefcaseBusiness,
   ChartNoAxesCombined, ChevronDown, CircleHelp, Coins, LayoutDashboard,
   LogOut, Plus, ShieldCheck, Wallet, Pencil, Trash2, X,
-  RefreshCw, CalendarDays, TrendingUp, Package, Eye, EyeOff,
+  RefreshCw, CalendarDays, TrendingUp, Package, Eye, EyeOff, Search,
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -299,6 +299,7 @@ export default function App() {
   const [positionForm, setPositionForm] = useState(emptyPositionForm);
 
   const [activePage, setActivePage] = useState<Page>("overview");
+  const [investmentSearch, setInvestmentSearch] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [overviewSelection, setOverviewSelection] = useState("patrimony");
   const [overviewPeriod, setOverviewPeriod] = useState("1S");
@@ -684,6 +685,16 @@ export default function App() {
       };
     });
   }, [positions, assets, accounts, quotes, exchangeRates]);
+
+  const filteredInvestmentRows = useMemo(() => {
+    const normalize = (value: string) => value.toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const query = normalize(investmentSearch.trim());
+    if (!query) return investmentRows;
+    return investmentRows.filter(({ asset, account }) => {
+      const searchable = [asset?.name, asset?.ticker, asset?.isin, asset ? getAssetTypeLabel(asset.asset_type) : "", account?.name].filter(Boolean).join(" ");
+      return normalize(searchable).includes(query);
+    });
+  }, [investmentRows, investmentSearch]);
 
   const totalPositions = positions.length;
 
@@ -2551,6 +2562,15 @@ export default function App() {
                   </button>
                 </div>
 
+                <div className="investment-search-wrap">
+                  <div className="investment-search">
+                    <Search size={17} />
+                    <input type="search" value={investmentSearch} onChange={(event) => setInvestmentSearch(event.target.value)} placeholder="Rechercher un actif, un ticker, un ISIN ou un compte…" aria-label="Rechercher dans mes investissements" />
+                    {investmentSearch && <button type="button" className="investment-search-clear" onClick={() => setInvestmentSearch("")} aria-label="Effacer la recherche" title="Effacer la recherche"><X size={16} /></button>}
+                  </div>
+                  {investmentSearch.trim() && <span className="investment-search-count">{filteredInvestmentRows.length} résultat(s)</span>}
+                </div>
+
                 {!user ? (
                   <div className="account-empty">
                     <BriefcaseBusiness size={22} />
@@ -2585,7 +2605,9 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="account-list">
-                    {investmentRows.map(({ position, asset, account, quote, marketValueInEuros, gainLossInEuros, gainLossPercent }) => {
+                    {filteredInvestmentRows.length === 0 ? (
+                      <div className="account-empty"><Search size={20} /><div><strong>Aucun investissement trouvé</strong><span>Essaie avec un autre nom, ticker ou ISIN.</span></div></div>
+                    ) : filteredInvestmentRows.map(({ position, asset, account, quote, marketValueInEuros, gainLossInEuros, gainLossPercent }) => {
                       const invested =
                         Number(position.quantity) * Number(position.average_cost);
 
