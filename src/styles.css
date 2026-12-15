@@ -1464,3 +1464,57 @@ footer span {
  .budget-category-legend { gap:10px; }
  .budget-category-row { font-size:11px; }
 }
+
+
+/* Recherche dans les investissements */
+.investment-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  flex-wrap: wrap;
+}
+.investment-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(167,139,250,.28);
+  border-radius: 11px;
+  background: rgba(10,18,33,.72);
+  color: #a78bfa;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.investment-search:focus-within {
+  border-color: #a78bfa;
+  box-shadow: 0 0 0 3px rgba(167,139,250,.12);
+}
+.investment-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #edf2ff;
+  font: inherit;
+  font-size: 13px;
+}
+.investment-search input::placeholder { color: #71819b; }
+.investment-search-clear {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(167,139,250,.12);
+  color: #cbbcff;
+  cursor: pointer;
+}
+.investment-search-count { color: #8998b0; font-size: 11px; }
+@media(max-width:600px) {
+  .investment-search { max-width: none; }
+}
