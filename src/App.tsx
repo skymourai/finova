@@ -302,7 +302,24 @@ export default function App() {
   const [investmentSearch, setInvestmentSearch] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [overviewSelection, setOverviewSelection] = useState("patrimony");
-  const [overviewPeriod, setOverviewPeriod] = useState("1S");
+  const [overviewPeriod, setOverviewPeriod] = useState(() => {
+    try {
+      const savedPeriod = window.localStorage.getItem("finova-overview-period");
+      return ["1J", "1S", "1M", "3M", "1A", "Max"].includes(savedPeriod ?? "")
+        ? savedPeriod!
+        : "1S";
+    } catch {
+      return "1S";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("finova-overview-period", overviewPeriod);
+    } catch {
+      // Le graphique reste utilisable même si le stockage local est indisponible.
+    }
+  }, [overviewPeriod]);
 
   const [valuationModalAccount, setValuationModalAccount] =
     useState<Account | null>(null);
